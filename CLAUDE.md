@@ -19,6 +19,11 @@ architecture; this file has the working context.
   - the original **hacker ethos**
   - **sustainable**, and sometimes **off-grid**
   Weigh every design choice against these.
+- **Primer: `docs/ethos.md`** (29 Nov 2026): Willem Deisinger's "Neo-Orality: New Data with Old
+  Models" (*Good Computer*) as the frame for what the project pushes back on (algorithmic feeds,
+  spectacle, the lost curated "place"), the article's "meditative practices of control" and
+  archiving, how Blue Sky Harvest answers each, the tensions (pause not withdrawal; not nostalgia),
+  and a six-question test for new features. Read it before proposing anything new.
 
 ## How this project is organised
 One chat per area inside the claude.ai project. Chats can't talk to each other directly,
