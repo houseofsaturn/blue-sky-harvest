@@ -341,6 +341,15 @@ too admin-like), **🌱 = keep**; other emoji ignored. gleaner keeps a quiet pla
 on fatline (`~/glean-index.txt`) (never posted; feeds `!last` and maybe seasonal batches). Commands: `!last 10` / `!last 20`;
 reply to a glean with `wiki` (opening paragraph) or `link` (Wikipedia link), answered from fatline's own
 ZIM, not the web ("keep it in house").
+**cyby half built (1 Dec 2026, not yet on cyby):** `gleanings.koplugin` now adds **glean** to the highlight
+menu (`06b_glean`, after Dictionary; passage saved as an underlined highlight) and the dictionary window
+(`addToDictButtons` id `glean`; turns into "gleaned"). Queue in `koreader/settings/glean-index-queue.lua`;
+uploads `glean-index/<id>.json` (mode add) at each sync, or 2 s after a glean when Wi-Fi is on. JSON:
+v, id, kind, text (max 1500 chars), title, authors, file, folder, chapter, gleaned_at, device. If
+Dropbox refuses (e.g. KOReader's token lacks files.content.write) nothing is lost and the sync message
+says why. Tests: `koreader/tests/test_glean.py` (LuaJIT via lupa, stand-in KOReader; all pass).
+**gleaner half not built yet**: watch glean-index/, post to #glean-index (passage + source; link back
+via the gleanings EPUB's DC:source), 🍃/🌱, append `~/glean-index.txt`, `!last N`, reply `wiki`/`link`.
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a

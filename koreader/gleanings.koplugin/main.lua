@@ -21,6 +21,12 @@ gleanings folder), delivered once like everything else.
 
 Files are fetched by their Dropbox id, so titles with curly quotes or
 accents work.
+
+glean (the other direction): a "glean" button in the highlight menu (passages) and in
+the dictionary window (single words). Each glean is queued on cyby, works without Wi-Fi,
+and is sent up to Dropbox's glean-index/ folder at the next sync (or straight away if
+Wi-Fi is on). gleaner on fatline posts it to #glean-index and keeps glean-index.txt.
+The passage stays underlined in the book.
 --]]--
 
 local DataStorage = require("datastorage")
@@ -38,6 +44,7 @@ local logger = require("logger")
 local ltn12 = require("ltn12")
 local socket = require("socket")
 local socketutil = require("socketutil")
+local util = require("util")
 local _ = require("gettext")
 
 local AUTO_SETTING = "gleanings_auto_sync"
@@ -50,6 +57,9 @@ local SIDE_FOLDERS = {
     { name = "readings", one = _("1 new reading"), many = _("%d new readings") },
     { name = "sstacks",  one = _("1 new sstack"),  many = _("%d new sstacks") },
 }
+local GLEAN_FOLDER = "glean-index"   -- Dropbox folder gleans travel up through
+local GLEAN_QUEUE = "glean-index-queue.lua" -- in koreader/settings: gleans waiting to be sent
+local GLEAN_MAX = 1500      -- characters; longer passages are trimmed (Discord posts stop at 2000)
 local MIN_GAP = 90          -- seconds between automatic syncs
 local AUTO_DELAY = 4        -- give Wi-Fi a moment to settle before syncing
 
@@ -65,6 +75,7 @@ local Gleanings = WidgetContainer:extend{
 function Gleanings:init()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
+    self:registerGleanButtons()
 end
 
 function Gleanings:onDispatcherRegisterActions()
@@ -98,6 +109,17 @@ function Gleanings:addToMainMenu(menu_items)
                 text = _("Use #sleepy-screens images as sleep screen"),
                 checked_func = function() return usingScreens() end,
                 callback = function() self:toggleScreens() end,
+                separator = true,
+            },
+            {
+                text_func = function()
+                    local n = #Gleanings.gleanQueue()
+                    if n == 0 then return _("glean-index: nothing waiting") end
+                    return string.format(n == 1 and _("glean-index: 1 glean waiting to send")
+                        or _("glean-index: %d gleans waiting to send"), n)
+                end,
+                keep_menu_open = true,
+                callback = function() self:onGleaningsSync() end,
                 separator = true,
             },
             {
@@ -297,6 +319,7 @@ function Gleanings:doSync(silent)
         report(_("Gleanings: ") .. why)
         return
     end
+    local g_sent, g_left, g_why = self:sendGleans(token, server)
     local files = listFiles(token, server.sync_source_folder)
     if not files then
         report(_("Gleanings: couldn't read the Dropbox folder."))
@@ -379,16 +402,22 @@ function Gleanings:doSync(silent)
         if got > 0 then table.insert(bits, plural(got, _("1 new gleaning"), _("%d new gleanings"))) end
         for _, b in ipairs(side_bits) do table.insert(bits, b) end
         if s_got > 0 then table.insert(bits, plural(s_got, _("1 new sleep screen"), _("%d new sleep screens"))) end
+        if g_sent > 0 then table.insert(bits, plural(g_sent, _("1 glean sent"), _("%d gleans sent"))) end
         if #bits > 0 then UIManager:show(Notification:new{ text = table.concat(bits, ", ") }) end
         if failed > 0 then logger.warn("Gleanings:", failed, "file(s) failed") end
         return
     end
 
     local text
-    if got == 0 and b_got == 0 and s_got == 0 and s_gone == 0 and failed == 0 then
+    local quiet = got == 0 and b_got == 0 and s_got == 0 and s_gone == 0 and failed == 0
+        and g_sent == 0 and g_left == 0
+    if quiet then
         text = _("Gleanings: nothing new.")
     else
-        text = string.format(_("Gleanings: %d new."), got)
+        text = ""
+        if got + b_got > 0 or g_sent + g_left == 0 then
+            text = string.format(_("Gleanings: %d new."), got)
+        end
         if #side_bits > 0 then
             text = text .. " " .. table.concat(side_bits, ", ") .. "."
         end
@@ -401,8 +430,17 @@ function Gleanings:doSync(silent)
         if failed > 0 then
             text = text .. "\n\n" .. string.format(_("%d couldn't be downloaded; try again later."), failed)
         end
+        if g_sent > 0 then
+            text = text .. "\n\n" .. plural(g_sent, _("1 glean sent to the glean-index."),
+                _("%d gleans sent to the glean-index."))
+        end
+        if g_left > 0 then
+            text = text .. "\n\n" .. string.format(_("%d glean(s) still waiting: %s"), g_left,
+                g_why or _("try again later"))
+        end
     end
-    report(text, got == 0 and b_got == 0 and s_got == 0 and s_gone == 0 and failed == 0 and 2 or nil)
+    text = text:gsub("^%s+", "")
+    report(text, quiet and 2 or nil)
 end
 
 -- Side folders sit beside the gleanings folder: /mnt/us/documents/readings on a Kindle.
@@ -480,6 +518,199 @@ function Gleanings:toggleScreens()
         text = n > 0 and string.format(_("cyby will show one of %d images each time it sleeps."), n)
             or _("Done. Post images in #sleepy-screens, then sync, and they'll appear when cyby sleeps."),
     })
+end
+
+-- ---------------------------------------------------------------- glean
+
+-- Gleans wait here until they reach Dropbox, so nothing is lost without Wi-Fi.
+local function queueFile()
+    return LuaSettings:open(DataStorage:getSettingsDir() .. "/" .. GLEAN_QUEUE)
+end
+
+function Gleanings.gleanQueue()
+    return queueFile():readSetting("queue") or {}
+end
+
+local function saveQueue(q)
+    local f = queueFile()
+    f:saveSetting("queue", q)
+    f:flush()
+end
+
+local glean_count = 0
+local function newId()
+    glean_count = glean_count + 1
+    -- plain ASCII: it becomes the Dropbox file name
+    return os.date("%Y%m%d-%H%M%S") .. string.format("-%d-%03d", glean_count, math.random(0, 999))
+end
+
+local function trimText(text)
+    text = (text or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    if #text > GLEAN_MAX then
+        local cut = GLEAN_MAX
+        while cut > 1 and text:byte(cut + 1) and text:byte(cut + 1) >= 0x80 and text:byte(cut + 1) < 0xC0 do
+            cut = cut - 1                    -- don't split a letter in half
+        end
+        text = text:sub(1, cut) .. "…"
+    end
+    return text
+end
+
+-- Where the glean was found: title, author, file, chapter. gleaner adds the link back
+-- to the original article from the file name (it made the EPUB).
+function Gleanings:gleanContext(pos)
+    local props = self.ui.doc_props or {}
+    local file = self.ui.document and self.ui.document.file
+    local ctx = {
+        title = props.display_title or props.title,
+        authors = props.authors,
+        file = file and file:match("([^/]+)$"),
+        folder = file and file:match("([^/]+)/[^/]+$"),
+    }
+    if self.ui.toc then
+        local ok, chapter = pcall(function()
+            if pos then return self.ui.toc:getTocTitleByPage(pos) end
+            return self.ui.toc:getTocTitleOfCurrentPage()
+        end)
+        if ok and chapter and chapter ~= "" then ctx.chapter = chapter end
+    end
+    return ctx
+end
+
+function Gleanings:glean(kind, text, ctx)
+    text = trimText(text)
+    if text == "" then return end
+    local item = {
+        v = 1,
+        id = newId(),
+        kind = kind,                         -- "passage" or "word"
+        text = text,
+        title = ctx.title,
+        authors = ctx.authors,
+        file = ctx.file,
+        folder = ctx.folder,
+        chapter = ctx.chapter,
+        gleaned_at = os.date("%Y-%m-%d %H:%M"),
+        device = "cyby",
+    }
+    local q = Gleanings.gleanQueue()
+    table.insert(q, item)
+    saveQueue(q)
+    if NetworkMgr:isOnline() then
+        UIManager:show(Notification:new{ text = _("gleaned") })
+        UIManager:scheduleIn(2, function() self:sendGleansNow() end)
+    else
+        UIManager:show(Notification:new{
+            text = #q == 1 and _("gleaned · sends at the next sync")
+                or string.format(_("gleaned · %d waiting for the next sync"), #q),
+        })
+    end
+end
+
+function Gleanings:registerGleanButtons()
+    if self.ui.highlight and self.ui.highlight.addToHighlightDialog then
+        -- "06b" sorts just after Dictionary in the highlight menu
+        self.ui.highlight:addToHighlightDialog("06b_glean", function(this)
+            return {
+                text = _("glean"),
+                enabled = this.selected_text ~= nil and this.selected_text.text ~= nil,
+                callback = function()
+                    local sel = this.selected_text
+                    local text = util.cleanupSelectedText(sel.text)
+                    local pos = sel.pos0
+                    if self.ui.paging and type(pos) == "table" then pos = pos.page end
+                    local ctx = self:gleanContext(pos)
+                    if this.hold_pos then            -- keep it marked in the book, underlined
+                        sel.drawer = "underscore"
+                        local ok, err = pcall(this.saveHighlight, this)
+                        if not ok then logger.warn("Gleanings: couldn't underline the glean", err) end
+                    end
+                    this:onClose()
+                    self:glean("passage", text, ctx)
+                end,
+            }
+        end)
+    end
+    if self.ui.dictionary and self.ui.dictionary.addToDictButtons then
+        self.ui.dictionary:addToDictButtons({
+            id = "glean",
+            menu_text = _("glean (send to the glean-index)"),
+            text_func = function(dict_popup)
+                return dict_popup._gleaned and _("gleaned") or _("glean")
+            end,
+            enable_func = function(dict_popup) return not dict_popup._gleaned end,
+            insert_first = true,
+            callback = function(dict_popup)
+                local word = dict_popup.lookupword or dict_popup.word
+                if not word or dict_popup._gleaned then return end
+                dict_popup._gleaned = true
+                local button = dict_popup.button_table and dict_popup.button_table.button_by_id["glean"]
+                if button then
+                    button:setText(_("gleaned"), button.width)
+                    button:disable()
+                    UIManager:setDirty(dict_popup, function() return "ui", button.dimen end)
+                end
+                self:glean("word", word, self:gleanContext())
+            end,
+        })
+    end
+end
+
+local function upload(token, path, body)
+    return request{
+        url = "https://content.dropboxapi.com/2/files/upload",
+        method = "POST",
+        headers = {
+            ["Authorization"] = "Bearer " .. token,
+            ["Content-Type"] = "application/octet-stream",
+            -- the path is plain ASCII (the glean's id), as this header requires
+            ["Dropbox-API-Arg"] = JSON.encode({ path = path, mode = "add", autorename = true, mute = true }),
+            ["Content-Length"] = #body,
+        },
+        source = ltn12.source.string(body),
+    }
+end
+
+-- Send everything waiting. Returns sent, still waiting, and why (if any failed).
+function Gleanings:sendGleans(token, server)
+    local q = Gleanings.gleanQueue()
+    if #q == 0 then return 0, 0 end
+    local src = server.sync_source_folder
+    if src == nil or src == "/" then src = "" end
+    local left, sent, why = {}, 0, nil
+    for i, item in ipairs(q) do
+        local ok = false
+        if not why then
+            local code, resp = upload(token, src .. "/" .. GLEAN_FOLDER .. "/" .. item.id .. ".json",
+                JSON.encode(item))
+            ok = code == 200
+            if not ok then
+                logger.warn("Gleanings: glean upload failed", code, resp)
+                if resp and resp:find("scope") then
+                    why = _("Dropbox says this app may not write files (it needs files.content.write).")
+                else
+                    why = string.format(_("Dropbox didn't take it (%s)."), tostring(code))
+                end
+            end
+        end
+        if ok then sent = sent + 1 else table.insert(left, item) end
+    end
+    saveQueue(left)
+    return sent, #left, why
+end
+
+-- Right after a glean, when Wi-Fi is already on: send quietly, nothing else.
+function Gleanings:sendGleansNow()
+    if busy or #Gleanings.gleanQueue() == 0 then return end
+    local server = findServer()
+    if not server then return end
+    busy = true
+    local ok, err = pcall(function()
+        local token = getToken(server)
+        if token then self:sendGleans(token, server) end
+    end)
+    busy = false
+    if not ok then logger.warn("Gleanings: sending gleans failed", err) end
 end
 
 return Gleanings
