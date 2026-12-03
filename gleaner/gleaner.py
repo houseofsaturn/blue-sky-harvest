@@ -48,7 +48,7 @@ import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.9.1"
+__version__ = "0.9.2"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (
@@ -643,8 +643,29 @@ class Result:
     note: str = ""
 
 
+TRACKING_PARAMS = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid", "igshid", "ref_src")
+
+
+def tidy_link(url: str) -> str:
+    """Turn app and share links into the plain web address, and drop tracking bits.
+    open.substack.com/pub/NAME/p/SLUG (the Substack app's share link) -> NAME.substack.com/p/SLUG."""
+    p = urllib.parse.urlparse(url)
+    host = p.netloc.lower()
+    path = p.path
+    query = urllib.parse.parse_qsl(p.query, keep_blank_values=True)
+    if host == "open.substack.com":
+        m = re.match(r"/pub/([^/]+)/p/([^/?#]+)", path)
+        if m:
+            host, path = f"{m.group(1).lower()}.substack.com", f"/p/{m.group(2)}"
+    if host == "open.substack.com" or host.endswith(".substack.com"):
+        query = []                        # Substack's ?r=… and &utm_… are only referral tracking
+    query = [(k, v) for k, v in query if not k.lower().startswith(TRACKING_PARAMS)]
+    return urllib.parse.urlunparse((p.scheme or "https", host, path, p.params,
+                                    urllib.parse.urlencode(query), p.fragment))
+
+
 def glean_url(url: str, delivery: Delivery) -> Result:
-    url = url.rstrip(").,;>]")
+    url = tidy_link(url.rstrip(").,;>]"))
     body, ctype, final_url = http_get(url, accept="text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8")
     if looks_like_pdf(final_url, ctype, body):
         stem = Path(urllib.parse.unquote(urllib.parse.urlparse(final_url).path)).stem or "document"

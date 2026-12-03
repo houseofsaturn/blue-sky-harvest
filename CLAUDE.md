@@ -70,6 +70,9 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
+- **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
+  `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
+  `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
 - Discord channels (Blue Sky Harvest): `#gleanings`, `#sleepy-screens`, `#readings`,
   `#sstacks`, `#listenings`. Env has `SCREENSAVER_CHANNEL=sleepy-screens`,
   `LISTEN_CHANNEL=listenings`; readings and sstacks are the code defaults.
