@@ -91,6 +91,13 @@ and game content stays out.
 - Other ways in: drag files into Dropbox → Apps → cyby → readings (or sstacks) on the Mac.
 - ctx.fm API spec saved in `docs/ctx-api/openapi.yaml` (12 Nov 2026), with a summary of the routes that matter
   in `docs/ctx-api/README.md`. gleaner uses only `profile` and `url-add` so far.
+- `tools/pdf2epub.py` (5 Dec 2026, #faq): PDF made from an ebook → EPUB for cyby. Chapters from the PDF
+  outline; rebuilds paragraphs (rejoins justified rows, cross-page paragraphs), block quotes and verse;
+  keeps italics, note numbers (as KOReader popup noterefs) and every internal link (notes ↔ text,
+  contents, index locators); drops ligatures (fi/fl) so dictionary lookup works; greyscale images.
+  Tuned on *TechGnosis* (Internet Archive render, 376 pp: 300 notes, 3,016 links, 0 broken). Layout
+  thresholds (x 27/38, set-off gap 8 pt) are book-specific: check a new book's output before trusting it.
+  Needs `pip install pymupdf ebooklib pillow`. Possible later: a #readings option to convert a PDF.
 - `tools/mobi2epub.py` fixed *Labyrinths* (MOBI7 with a TOC KOReader couldn't read).
 
 ## Machines
