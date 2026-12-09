@@ -327,6 +327,16 @@ other composers dropped because those pairs are couplings, "61 albums with Bach"
 Records and scenes; no labels, no "albums together" lines. Also: `kind()` record test needs Released/Recorded/Studio
 (a cathedral's "Length" or a sport's "Venue" made them records), "List of …" and "… discography" pages are `other`.
 Not built: "recordings of <work>", MusicBrainz work tables.
+**Quietus top 50 into a ctx collage (9 Dec 2026, built, NOT yet run for real):** JC wants the Quietus Albums of the
+Year 2026 top 50 as a ctx **collage** (ctx's curated list), **not** his queue or collection. ctx can't add by
+description without a library status, so `tools/ctx_collage.py` queues each album (`plain-language-add`), puts it in
+the collage, then deletes the queue entry **only if the script just created it** (`library_entry_was_existing` is
+false; owned albums are never touched). List: `tools/lists/quietus-2026-top50.txt` (rank | artist | album, from
+the chart pages 3-5). `test LIST --rank N` tries one album in a throw-away collage and checks the collage KEEPS
+the album after the entry is removed (the spec doesn't say; unverified on real ctx); `run LIST` stops itself if
+the first album vanishes. Ambiguous or unmatched albums are listed for JC (a numbered prompt at a terminal),
+resumable via `~/.gleaner/ctx-collage-<list>.json`. Tests: `tools/tests/test_ctx_collage.py` (fake ctx, 24 checks).
+Run on fatline: `cd ~/blue-sky-harvest/tools && git pull && python3 ctx_collage.py test lists/quietus-2026-top50.txt`.
 
 Idea in discussion (cyby chat, 14 Nov 2026): **look up later from cyby**. JC highlights a passage on
 cyby, taps a button in KOReader's highlight menu, and it's queued (works offline); on the next sync the
