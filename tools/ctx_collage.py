@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ctx_collage.py 0.1: put a list of albums into a ctx.fm *collage* (not the queue).
+"""ctx_collage.py 0.2: put a list of albums into a ctx.fm *collage* (not the queue).
 
 ctx.fm can only add an album by description with a library status (queue or
 collection), so each album is added to the queue, put in the collage, and then
@@ -28,7 +28,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "0.1"
+VERSION = "0.2"
 BASE = os.environ.get("CTX_BASE", "https://ctx.fm").rstrip("/")
 POLL = float(os.environ.get("CTX_POLL", "2"))      # seconds between job checks
 POLL_LIMIT = float(os.environ.get("CTX_POLL_LIMIT", "180"))
@@ -135,10 +135,35 @@ def poll_job(ctx, job):
     return job
 
 
-def choose(ctx, job, label, interactive):
-    """A job asked which release is meant. Ask JC (if at a terminal), else skip."""
+def norm(text):
+    """Lower case, letters and digits only, so 'Cloch 's Claí' and "Cloch's Claí" compare equal."""
+    return re.sub(r"[\W_]+", "", (text or "").casefold())
+
+
+def auto_pick(cands, album):
+    """The one candidate that is an album (or EP) with exactly the listed title and the listed
+    artist(s), or None if there isn't exactly one. Plain matching, no guessing."""
+    title = norm(album["album"])
+    artists = [norm(x) for x in re.split(r"\s*,\s*", album["artist"]) if norm(x)]
+    hits = [c for c in cands
+            if (c.get("primary_type") or "").lower() in ("album", "ep")
+            and norm(c.get("display_name")) == title
+            and artists and all(a in norm(c.get("artist_line")) for a in artists)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def choose(ctx, job, label, album, interactive, auto=True):
+    """A job asked which release is meant. Pick the exact album match if there is one;
+    otherwise ask JC (if at a terminal), else skip."""
     cands = job.get("candidates") or []
-    if not cands or not interactive:
+    if not cands:
+        return None
+    hit = auto_pick(cands, album) if auto else None
+    if hit:
+        say(f"  {label}: picked {hit.get('display_name')} - {hit.get('artist_line')} (exact title and artist, album)")
+        ctx.call("POST", f"/api/plain-language-add/{job['id']}/select/", {"candidate_id": hit["candidate_id"]})
+        return poll_job(ctx, ctx.call("GET", f"/api/plain-language-add/{job['id']}/"))
+    if not interactive:
         return None
     say(f"  {label}: ctx.fm isn't sure which release is meant:")
     for i, c in enumerate(cands, 1):
@@ -156,7 +181,7 @@ def collage_has(ctx, collage_id, object_id):
     return any((i.get("media_object") or {}).get("id") == object_id for i in c.get("items", []))
 
 
-def add_one(ctx, collage_id, album, interactive, remove_entry=True):
+def add_one(ctx, collage_id, album, interactive, remove_entry=True, auto=True):
     """Find the album, put it in the collage, drop the queue entry we made.
     Returns a result dict; never raises for a single album."""
     label = f"{album['rank']:>2}. {album['artist']} - {album['album']}"
@@ -164,7 +189,7 @@ def add_one(ctx, collage_id, album, interactive, remove_entry=True):
         job = poll_job(ctx, ctx.call("POST", "/api/plain-language-add/",
                                      {"query": query_for(album), "target_status": "queue"}))
         if job["status"] == "AWAITING_DISAMBIGUATION":
-            picked = choose(ctx, job, label, interactive)
+            picked = choose(ctx, job, label, album, interactive, auto)
             if picked is None:
                 try:
                     ctx.call("POST", f"/api/plain-language-add/{job['id']}/dismiss/")
@@ -261,7 +286,7 @@ def cmd_run(args):
         key = str(a["rank"])
         if state["done"].get(key, {}).get("state") == "added":
             continue
-        res = add_one(ctx, state["collage_id"], a, interactive)
+        res = add_one(ctx, state["collage_id"], a, interactive, auto=not args.ask_always)
         state["done"][key] = res
         save()
         if res["state"] == "added":
@@ -296,6 +321,7 @@ def main():
     r = sub.add_parser("run", help="make the collage and add every album")
     r.add_argument("list")
     r.add_argument("--dry-run", action="store_true", help="only show what would be searched for")
+    r.add_argument("--ask-always", action="store_true", help="never pick for me: ask whenever ctx.fm isn't sure")
     args = p.parse_args()
     sys.exit({"test": cmd_test, "run": cmd_run}[args.cmd](args))
 

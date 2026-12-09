@@ -103,10 +103,18 @@ def make_handler(fake):
                 j = fake.jobs[m.group(1)]
                 q = j["query"]
                 if j["status"] == "RUNNING":
-                    if q.startswith("Gilla Band") and "picked" not in j:
+                    if q.startswith("Twin Peaks") and "picked" not in j:
+                        j["status"] = "AWAITING_DISAMBIGUATION"
+                        j["candidates"] = [{"candidate_id": "t1", "display_name": "Echo",
+                                            "artist_line": "Twin Peaks", "primary_type": "album"},
+                                           {"candidate_id": "t2", "display_name": "Echo",
+                                            "artist_line": "Twin Peaks", "primary_type": "album"}]
+                    elif q.startswith("Gilla Band") and "picked" not in j:
                         j["status"] = "AWAITING_DISAMBIGUATION"
                         j["candidates"] = [{"candidate_id": "c1", "display_name": "Pugnello",
                                             "artist_line": "Gilla Band", "primary_type": "album"},
+                                           {"candidate_id": "c3", "display_name": "Pugnello",
+                                            "artist_line": "Gilla Band", "primary_type": "song"},
                                            {"candidate_id": "c2", "display_name": "Pugnello (live)",
                                             "artist_line": "Gilla Band", "primary_type": "album"}]
                     elif q.startswith("Nobody"):
@@ -170,6 +178,7 @@ LIST = """# title: Test chart (top 4)
 3 | Gilla Band | Pugnello
 4 | Nobody | Atall
 5 | Underscores | U
+6 | Twin Peaks | Echo
 """
 
 checks = 0
@@ -212,19 +221,22 @@ def main():
     r = run(srv, tmp, "test", lst, "--rank", "2")
     check(r.returncode == 3 and "VANISHED" in r.stdout, "test: vanishing detected\n" + r.stdout)
 
-    # 4. full run: one album already owned (left alone), one new, one ambiguous, one unmatched, one new
+    # 4. full run: one album already owned (left alone), one new, one picked by exact match,
+    #    one truly ambiguous, one unmatched, one new
     state = os.path.join(tmp, ".gleaner", "ctx-collage-chart.json")
     fake = FakeCtx()
     srv = serve(fake)
     r = run(srv, tmp, "run", lst)
     check(r.returncode == 0, "run exits 0\n" + r.stdout + r.stderr)
-    check("NEEDS YOU: Gilla Band" in r.stdout and "NEEDS YOU: Nobody" in r.stdout, "run: flags the two\n" + r.stdout)
-    check("3 of 5" in r.stdout, "run: 3 of 5\n" + r.stdout)
+    check("picked Pugnello" in r.stdout and "NEEDS YOU: Gilla Band" not in r.stdout, "run: exact album picked\n" + r.stdout)
+    check("NEEDS YOU: Twin Peaks" in r.stdout and "NEEDS YOU: Nobody" in r.stdout, "run: flags the two\n" + r.stdout)
+    check("4 of 6" in r.stdout, "run: 4 of 6\n" + r.stdout)
     (cid, coll), = fake.collages.items()
     check(coll["title"] == "Test chart (top 4)", "collage title from the list")
     names = {v: k for k, v in fake.objects.items()}
     check([names[i["media_object"]["id"]] for i in coll["items"]] ==
-          ["Kelela New Avatar", "Tinashe Popstar", "Underscores U"], "collage order = rank order")
+          ["Kelela New Avatar", "Tinashe Popstar", "Gilla Band Pugnello", "Underscores U"],
+          "collage order = rank order")
     check(fake.library_has(fake.preexisting["Kelela New Avatar"]), "owned album left in the library")
     check(not fake.library_has(fake.objects["Tinashe Popstar"]), "new album's queue entry removed")
     check(len(fake.library) == 1, "library holds only what JC already had")
@@ -234,7 +246,7 @@ def main():
     r = run(srv, tmp, "run", lst)
     check("Carrying on" in r.stdout, "run again carries on")
     check(fake.adds == before + 2, "only the two unfinished are retried")
-    check(len(coll["items"]) == 3, "no duplicates in the collage")
+    check(len(coll["items"]) == 4, "no duplicates in the collage")
     check(json.load(open(state))["collage_id"] == cid, "state file keeps the collage id")
 
     # 6. run with the bad case: stops after the first removal and removes nothing more
@@ -248,9 +260,15 @@ def main():
     check(fake.library_has(fake.objects["Tinashe Popstar"]) is False, "(first entry was the one removed)")
     check("Underscores U" not in fake.objects, "run: second album never searched for")
 
+    # 6b. --ask-always never picks for me (no terminal here, so it is skipped)
+    fake = FakeCtx()
+    srv = serve(fake)
+    r = run(srv, tmp, "run", lst, "--ask-always")
+    check("NEEDS YOU: Gilla Band" in r.stdout and "picked Pugnello" not in r.stdout, "ask-always skips ambiguity\n" + r.stdout)
+
     # 7. dry run: no network needed
     r = run(srv, tmp, "run", lst, "--dry-run")
-    check(r.returncode == 0 and "5 albums" in r.stdout and "Kelela New Avatar" in r.stdout, "dry run lists the albums")
+    check(r.returncode == 0 and "6 albums" in r.stdout and "Kelela New Avatar" in r.stdout, "dry run lists the albums")
 
     print(f"ctx_collage: {checks} checks passed")
 
