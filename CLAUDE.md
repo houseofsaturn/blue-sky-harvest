@@ -339,6 +339,16 @@ ctx lists songs next to albums, so 0.2 picks by itself only when exactly one can
 exact title and every listed artist (`--ask-always` turns that off); otherwise a numbered prompt at a terminal,
 and unmatched albums are listed for JC. Resumable via `~/.gleaner/ctx-collage-<list>.json`. Tests: `tools/tests/test_ctx_collage.py` (fake ctx, 26 checks).
 Reusable for other year-end lists: add a `tools/lists/<name>.txt`, then `python3 ctx_collage.py test LIST` and `run LIST` on fatline.
+**Numero Group playlists into ctx collages (13 Dec 2026, JC, in progress):** JC has no Spotify and wants Numero's
+playlists (numerogroup.com/blogs/stream, ~80 of them, e.g. Numero 95 "Software Sounds", 131 songs) as ctx collages, first 30
+tracks each, and asked about a weekly-updating one. Found: numerogroup.com pages list **no tracks** (the track section says
+"LOADING..."; the full list is Spotify only) and the stream page has **no Discover-Weekly-style list** (Discover Weekly is Spotify's
+personal playlist, not Numero's; JC to say where he saw a weekly Numero one). Neither numerogroup.com nor open.spotify.com is
+reachable from the claude.ai workspace; fatline can reach them. `tools/playlist_read.py` (0.1, **untested on the real page**) reads
+a public playlist's embed page (unofficial, no account, may break) and writes `rank | artist | title` with `# kind: song`; 10 tests on
+made-up pages. Not built yet: song mode in `ctx_collage.py` (accept `primary_type` song; today it accepts album/EP only), and a
+weekly "replace the collage contents" mode + systemd timer on fatline. Ethos check: a weekly auto-update is an auto-feed, so
+only for playlists JC names, replacing (not piling up), capped at 30.
 
 Idea in discussion (cyby chat, 14 Nov 2026): **look up later from cyby**. JC highlights a passage on
 cyby, taps a button in KOReader's highlight menu, and it's queued (works offline); on the next sync the
