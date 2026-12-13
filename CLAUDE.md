@@ -344,9 +344,10 @@ playlists (numerogroup.com/blogs/stream, ~80 of them, e.g. Numero 95 "Software S
 tracks each, and asked about a weekly-updating one. Found: numerogroup.com pages list **no tracks** (the track section says
 "LOADING..."; the full list is Spotify only) and the stream page has **no Discover-Weekly-style list** (Discover Weekly is Spotify's
 personal playlist, not Numero's; JC to say where he saw a weekly Numero one). Neither numerogroup.com nor open.spotify.com is
-reachable from the claude.ai workspace; fatline can reach them. `tools/playlist_read.py` (0.1, **untested on the real page**) reads
+reachable from the claude.ai workspace; fatline can reach them. `tools/playlist_read.py` (0.1, **works on the real page**: Numero 95, 30 tracks, 13 Dec 2026) reads
 a public playlist's embed page (unofficial, no account, may break) and writes `rank | artist | title` with `# kind: song`; 10 tests on
-made-up pages. Not built yet: song mode in `ctx_collage.py` (accept `primary_type` song; today it accepts album/EP only), and a
+made-up pages. `ctx_collage.py` 0.3 has **song mode** (`# kind: song` in the list: picks only `song` candidates with exact title +
+artist; identical duplicate listings count once; `test` now defaults to rank 20 if present, else the first). Not built yet: a
 weekly "replace the collage contents" mode + systemd timer on fatline. Ethos check: a weekly auto-update is an auto-feed, so
 only for playlists JC names, replacing (not piling up), capped at 30.
 

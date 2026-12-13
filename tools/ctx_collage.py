@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ctx_collage.py 0.2: put a list of albums into a ctx.fm *collage* (not the queue).
+"""ctx_collage.py 0.3: put a list of albums (or songs) into a ctx.fm *collage* (not the queue).
 
 ctx.fm can only add an album by description with a library status (queue or
 collection), so each album is added to the queue, put in the collage, and then
@@ -17,7 +17,8 @@ run:  creates the collage named in the list file and adds every album, rank 1
       stops if not.
 
 The API key is read from CTX_API_KEY or ~/.gleaner/gleaner.env. Never printed.
-List file: lines "rank | artist | album"; "# title: ..." names the collage.
+List file: lines "rank | artist | album"; "# title: ..." names the collage; "# kind: song" makes
+it a list of songs (the third column is then the song title) instead of albums.
 """
 import argparse
 import json
@@ -28,7 +29,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "0.2"
+VERSION = "0.3"
 BASE = os.environ.get("CTX_BASE", "https://ctx.fm").rstrip("/")
 POLL = float(os.environ.get("CTX_POLL", "2"))      # seconds between job checks
 POLL_LIMIT = float(os.environ.get("CTX_POLL_LIMIT", "180"))
@@ -99,12 +100,16 @@ class Ctx:
 # ---------------------------------------------------------------- list file
 
 def read_list(path):
-    title, albums = None, []
+    title, kind, albums = None, "album", []
     for line in open(path, encoding="utf-8"):
         line = line.strip()
         m = re.match(r"#\s*title:\s*(.+)", line)
         if m:
             title = m.group(1).strip()
+            continue
+        m = re.match(r"#\s*kind:\s*(album|song)\s*$", line)
+        if m:
+            kind = m.group(1)
             continue
         if not line or line.startswith("#"):
             continue
@@ -114,6 +119,8 @@ def read_list(path):
         albums.append({"rank": int(parts[0]), "artist": parts[1], "album": parts[2]})
     if not albums:
         sys.exit(f"No albums found in {path}")
+    for a in albums:
+        a["kind"] = kind
     albums.sort(key=lambda a: a["rank"])
     return title or os.path.splitext(os.path.basename(path))[0], albums
 
@@ -140,15 +147,23 @@ def norm(text):
     return re.sub(r"[\W_]+", "", (text or "").casefold())
 
 
+TYPES = {"album": ("album", "ep"), "song": ("song",)}
+
+
 def auto_pick(cands, album):
-    """The one candidate that is an album (or EP) with exactly the listed title and the listed
-    artist(s), or None if there isn't exactly one. Plain matching, no guessing."""
+    """The one candidate of the right type (album/EP, or song) with exactly the listed title and
+    the listed artist(s), or None if there isn't exactly one. Plain matching, no guessing.
+    For songs, candidates that read identically (the same song listed twice) count as one."""
+    kind = album.get("kind", "album")
     title = norm(album["album"])
     artists = [norm(x) for x in re.split(r"\s*,\s*", album["artist"]) if norm(x)]
     hits = [c for c in cands
-            if (c.get("primary_type") or "").lower() in ("album", "ep")
+            if (c.get("primary_type") or "").lower() in TYPES.get(kind, TYPES["album"])
             and norm(c.get("display_name")) == title
             and artists and all(a in norm(c.get("artist_line")) for a in artists)]
+    if kind == "song":
+        same = {(norm(c.get("display_name")), norm(c.get("artist_line"))) for c in hits}
+        return hits[0] if len(same) == 1 else None
     return hits[0] if len(hits) == 1 else None
 
 
@@ -160,7 +175,7 @@ def choose(ctx, job, label, album, interactive, auto=True):
         return None
     hit = auto_pick(cands, album) if auto else None
     if hit:
-        say(f"  {label}: picked {hit.get('display_name')} - {hit.get('artist_line')} (exact title and artist, album)")
+        say(f"  {label}: picked {hit.get('display_name')} - {hit.get('artist_line')} (exact title and artist, {album.get('kind', 'album')})")
         ctx.call("POST", f"/api/plain-language-add/{job['id']}/select/", {"candidate_id": hit["candidate_id"]})
         return poll_job(ctx, ctx.call("GET", f"/api/plain-language-add/{job['id']}/"))
     if not interactive:
@@ -220,9 +235,10 @@ def add_one(ctx, collage_id, album, interactive, remove_entry=True, auto=True):
 
 def cmd_test(args):
     title, albums = read_list(args.list)
-    album = next((a for a in albums if a["rank"] == args.rank), None)
+    rank = args.rank or (20 if any(a["rank"] == 20 for a in albums) else albums[0]["rank"])
+    album = next((a for a in albums if a["rank"] == rank), None)
     if not album:
-        sys.exit(f"Rank {args.rank} isn't in {args.list}")
+        sys.exit(f"Rank {rank} isn't in {args.list}")
     ctx = Ctx(load_key())
     say(f"ctx_collage {VERSION} test: {album['artist']} - {album['album']}")
     collage = ctx.call("POST", "/api/collages/", {"title": "ctx_collage test (safe to delete)"})
@@ -316,7 +332,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("test", help="try one album in a throw-away collage")
     t.add_argument("list")
-    t.add_argument("--rank", type=int, default=20)
+    t.add_argument("--rank", type=int, default=None, help="which entry to try (default 20, else the first)")
     t.add_argument("--keep", action="store_true")
     r = sub.add_parser("run", help="make the collage and add every album")
     r.add_argument("list")

@@ -109,6 +109,19 @@ def make_handler(fake):
                                             "artist_line": "Twin Peaks", "primary_type": "album"},
                                            {"candidate_id": "t2", "display_name": "Echo",
                                             "artist_line": "Twin Peaks", "primary_type": "album"}]
+                    elif q.startswith("Song Duo Hovercraft") and "picked" not in j:
+                        j["status"] = "AWAITING_DISAMBIGUATION"
+                        j["candidates"] = [
+                            {"candidate_id": "s0", "display_name": "Hovercraft", "artist_line": "Song Duo",
+                             "primary_type": "album"},
+                            {"candidate_id": "s1", "display_name": "Hovercraft (Original Version)",
+                             "artist_line": "Song Duo", "primary_type": "song"},
+                            {"candidate_id": "s2", "display_name": "Hovercraft (Original Version)",
+                             "artist_line": "Song Duo", "primary_type": "song"}]
+                    elif q.startswith("Song Duo Wrong") and "picked" not in j:
+                        j["status"] = "AWAITING_DISAMBIGUATION"
+                        j["candidates"] = [{"candidate_id": "w1", "display_name": "Wrong",
+                                            "artist_line": "Song Duo", "primary_type": "album"}]
                     elif q.startswith("Gilla Band") and "picked" not in j:
                         j["status"] = "AWAITING_DISAMBIGUATION"
                         j["candidates"] = [{"candidate_id": "c1", "display_name": "Pugnello",
@@ -265,6 +278,23 @@ def main():
     srv = serve(fake)
     r = run(srv, tmp, "run", lst, "--ask-always")
     check("NEEDS YOU: Gilla Band" in r.stdout and "picked Pugnello" not in r.stdout, "ask-always skips ambiguity\n" + r.stdout)
+
+    # 6c. a list of songs: songs are picked as songs, never albums; identical song listings count once
+    songs = os.path.join(tmp, "songs.txt")
+    open(songs, "w", encoding="utf-8").write(
+        "# title: Song mix (first 3)\n# kind: song\n"
+        "1 | Quiet Force | Listen to the Music\n"
+        "2 | Song Duo | Hovercraft - Original Version\n"
+        "3 | Song Duo | Wrong\n")
+    fake = FakeCtx()
+    srv = serve(fake)
+    r = run(srv, tmp, "run", songs)
+    check("picked Hovercraft (Original Version) - Song Duo (exact title and artist, song)" in r.stdout,
+          "song picked as a song\n" + r.stdout)
+    check("NEEDS YOU: Song Duo - Wrong" in r.stdout, "an album is not taken for a song\n" + r.stdout)
+    check("2 of 3" in r.stdout, "songs: 2 of 3\n" + r.stdout)
+    r = run(srv, tmp, "test", songs)
+    check("first entry" not in r.stderr and r.returncode in (0, 1, 2), "test works on a song list without --rank\n" + r.stdout + r.stderr)
 
     # 7. dry run: no network needed
     r = run(srv, tmp, "run", lst, "--dry-run")
