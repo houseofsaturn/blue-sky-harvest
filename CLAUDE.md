@@ -350,7 +350,7 @@ made-up pages. `ctx_collage.py` 0.3 has **song mode** (`# kind: song` in the lis
 artist; identical duplicate listings count once; `test` now defaults to rank 20 if present, else the first). Not built yet: a
 weekly "replace the collage contents" mode + systemd timer on fatline. Ethos check: a weekly auto-update is an auto-feed, so
 only for playlists JC names, replacing (not piling up), capped at 30.
-**Bandcamp Daily best ambient 2026 (16 Dec 2026, DONE: 12 of 12 in a ctx collage):** `tools/lists/bandcamp-ambient-2026.txt`, made with `ctx_collage.py run`. Article order, not a ranking. The Numero 95 song run's result is still unreported. JC parked the idea of sharing ctx_collage with the ctx.fm beta Discord (16 Dec); the share-ready plan (standalone package, own key prompt, paste-in list mode, README, no Spotify reader, ask ctx's maker first) is in chat history.
+**Bandcamp Daily best ambient 2026 (16 Dec 2026, DONE: 12 of 12 in a ctx collage):** `tools/lists/bandcamp-ambient-2026.txt`, made with `ctx_collage.py run`. Article order, not a ranking. **Numero 95 song run: 30 of 30 in a collage (16 Dec 2026), so song mode works on real ctx.** JC parked the idea of sharing ctx_collage with the ctx.fm beta Discord (16 Dec); the share-ready plan (standalone package, own key prompt, paste-in list mode, README, no Spotify reader, ask ctx's maker first) is in chat history.
 
 Idea in discussion (cyby chat, 14 Nov 2026): **look up later from cyby**. JC highlights a passage on
 cyby, taps a button in KOReader's highlight menu, and it's queued (works offline); on the next sync the
