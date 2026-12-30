@@ -635,9 +635,10 @@ function Gleanings:registerGleanButtons()
         self.ui.dictionary:addToDictButtons({
             id = "glean",
             menu_text = _("glean (send to the glean-index)"),
-            text_func = function(dict_popup)
-                return dict_popup._gleaned and _("gleaned") or _("glean")
-            end,
+            -- A fixed label: KOReader's Button calls text_func() with no arguments, so a
+            -- text_func(dict_popup) crashes the popup ("Searching dictionary" hangs).
+            -- The callback below relabels the button to "gleaned".
+            text = _("glean"),
             enable_func = function(dict_popup) return not dict_popup._gleaned end,
             insert_first = true,
             callback = function(dict_popup)

@@ -214,12 +214,17 @@ def main():
         function b:disable() self.disabled = true end
         local popup = { lookupword = word, button_table = { button_by_id = { glean = b } } }
         local spec = ui.dictionary.specs["glean"]
-        local before = spec.text_func(popup)
+        -- like KOReader's DictQuickLookup + Button: enable_func gets the popup, but a
+        -- text_func would be called with NO arguments (that crashed the real popup)
+        local before = spec.text_func and spec.text_func() or spec.text
+        local enabled_before = spec.enable_func(popup)
         spec.callback(popup)
         spec.callback(popup)                -- a second tap does nothing
-        return before, spec.text_func(popup), spec.enable_func(popup), b.disabled
+        return before, b.texts[#b.texts], spec.enable_func(popup), b.disabled, enabled_before
     end''')
-    before, after, enabled, disabled = tap(ui, "fuligin")
+    before, after, enabled, disabled, enabled_before = tap(ui, "fuligin")
+    check("label works the way KOReader asks for it (no arguments)", before == "glean", before)
+    check("enabled before the tap", enabled_before is True)
     q = lua_list(T.queue())
     check("two gleans waiting (a second tap is ignored)", len(q) == 2, len(q))
     check("word glean", q and q[-1].kind == "word" and q[-1].text == "fuligin", q and q[-1].text)

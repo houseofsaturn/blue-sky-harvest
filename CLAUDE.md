@@ -382,6 +382,12 @@ uploads `glean-index/<id>.json` (mode add) at each sync, or 2 s after a glean wh
 v, id, kind, text (max 1500 chars), title, authors, file, folder, chapter, gleaned_at, device. If
 Dropbox refuses (e.g. KOReader's token lacks files.content.write) nothing is lost and the sync message
 says why. Tests: `koreader/tests/test_glean.py` (LuaJIT via lupa, stand-in KOReader; all pass).
+**Fix (30 Dec 2026):** first install on cyby hung the dictionary popup ("Searching dictionary…" stuck).
+Cause: KOReader v2026.07.1's Button calls `text_func()` with **no arguments** (DictQuickLookup copies the
+spec's text_func straight onto the button), despite the API comment showing `text_func(dict_popup)`.
+Now a fixed `text = "glean"`; the callback relabels it "gleaned". `enable_func` *does* get the popup.
+Test now calls labels the real way. (JC's first install also picked up an old zip in ~/Downloads:
+`grep -c glean` gives 16 for the old plugin, 63+ for the new one.)
 **gleaner half not built yet**: watch glean-index/, post to #glean-index (passage + source; link back
 via the gleanings EPUB's DC:source), 🍃/🌱, append `~/glean-index.txt`, `!last N`, reply `wiki`/`link`.
 
