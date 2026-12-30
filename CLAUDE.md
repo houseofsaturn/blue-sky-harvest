@@ -70,7 +70,7 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
-- **gleaner 0.10.2** (30 Dec 2026): #glean-index (see the glean notes under Next).
+- **gleaner 0.11.0** (30 Dec 2026): #glean-index and the shelf (see the glean and batches notes under Next).
 - **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
   `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
   `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
@@ -417,7 +417,7 @@ quoted like passages, no bold (JC wanted one look for every glean).
 `ideas/batches.md`. In short: **the shelf** on fatline (`~/shelf/<season>/`): gleaner keeps a copy of
 **everything** it delivers (articles, sstacks, books from #readings, sleep-screen images, #listenings
 music, gleans), filed by arrival date. Seasons run solstice/equinox to solstice/equinox, **named plainly**
-(`autumn-2026`, `winter-2026-27`, `spring-2027`…; heading line "winter 2026–27"). **No editing, no 🍃,
+(`autumn-2026`, `winter-2026-27`, `spring-2027`…; heading line "winter 2026-27"). **No editing, no 🍃,
 no review** (JC: "whatever is gleaned and collected sits next to one another… the context and the threads
 between comes in the future when a season has passed. Like the theology idea of typology."). A season
 closes untouched at the equinox/solstice. **One master list per season**, in arrival order, no dates,
@@ -432,6 +432,18 @@ so far, from Dropbox (dated by delivery), Discord history (#listenings, dates) a
 **Reality log parked** (lives in the New Models Google Sheet, fatline can't read it). Bespoke batches later.
 Sharing caution: batches given away should carry JC's own material + titles, not full copies of
 others' articles/books.
+**Stage 1 built (30 Dec 2026, gleaner 0.11.0, `gleaner/shelf.py`):** every delivery (run_jobs: articles,
+PDFs, notes, books, sleep screens, music via `listen_to_full` + `release_names`; sstacks in
+check_sstacks; gleans in post_gleans, filed by cyby's `gleaned_at`) calls `self.shelve(...)`, which never
+raises. `Result` now carries `author` and `data`; `epub_meta()` reads an EPUB's title/creator for books.
+Seasons from Meeus ch. 27 (checked: autumn 2026 23 Sep 00:06Z, winter 21 Dec 20:51Z, spring 2027 20 Mar
+20:26Z). `~/shelf/<slug>/`: `<slug>.txt` (heading `winter 2026-27`, plain hyphens), `<slug>.epub`
+(gleans `<i>`, books hand-made small caps `.sc` uppercase at 0.82em, music `♪`, images greyscale JPEG
+600 px), `items.jsonl` (n, when, kind, text, author, source, file, image_no), `articles/ books/ images/`
+(same name twice gets "(2)", never overwritten). Both remade on every add. Tests: `test_shelf.py`
+(seasons, exact txt, EPUB parts) + glean tests. **Not deployed yet.** Next: stage 2 backfill (autumn
+2026 + winter so far) and a way to get the season's EPUB onto cyby (plugin doesn't sync the shelf yet).
+Heading uses a plain hyphen (`winter 2026-27`), not an en dash.
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a

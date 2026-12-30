@@ -55,6 +55,16 @@ never posted, never in this repo) and removes the file.
 - Settings: `GLEAN_CHANNEL` (default `glean-index`), `GLEAN_RECORD` (default `~/glean-index.txt`).
 - Tests: `python3 gleaner/tests/test_glean_index.py` (pretend Dropbox + Discord).
 
+### The shelf (every season, on fatline)
+Everything gleaner delivers (articles, sstacks, books, sleep screens, music it passes to ctx.fm,
+gleans from cyby) is also copied to `~/shelf/<season>/` on fatline, by the date it arrived. Seasons
+run solstice/equinox to solstice/equinox (`autumn-2026`, `winter-2026-27`, `spring-2027`…). Nothing
+there is ever edited or removed. Each season has one master list, remade as things arrive:
+`<season>.txt` (one line per thing, in arrival order, nothing else) and `<season>.epub` (the same list
+for cyby, with the images). The facts (when, where from) sit in `items.jsonl`; the things themselves
+in `articles/`, `books/`, `images/`. Code: `gleaner/shelf.py`; tests: `gleaner/tests/test_shelf.py`.
+`SHELF_DIR` changes the place (default `~/shelf`).
+
 ### Reactions and commands
 ⏳ working · ✅ done · ⚠️ partly done · ❌ failed. Anything posted while gleaner was
 offline (the Mac asleep, say) is picked up when it comes back, up to 7 days.

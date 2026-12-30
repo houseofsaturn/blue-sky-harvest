@@ -46,11 +46,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import discord
+
+from shelf import Shelf, epub_meta
 import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.10.2"
+__version__ = "0.11.0"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (
@@ -678,6 +680,8 @@ class Result:
     kind: str          # "article", "pdf", "epub", "note"
     stored_as: str
     note: str = ""
+    author: str = ""                                   # for the shelf's master list
+    data: bytes | None = field(default=None, repr=False)   # what was delivered, for the shelf
 
 
 TRACKING_PARAMS = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid", "igshid", "ref_src")
@@ -708,22 +712,24 @@ def glean_url(url: str, delivery: Delivery) -> Result:
         stem = Path(urllib.parse.unquote(urllib.parse.urlparse(final_url).path)).stem or "document"
         title = re.sub(r"[_-]+", " ", stem).strip() or "Document"
         stored = delivery.save(safe_filename(title, "pdf"), body)
-        return Result(title, "pdf", stored)
+        return Result(title, "pdf", stored, data=body)
     if ctype in ("application/epub+zip",):
         stem = Path(urllib.parse.urlparse(final_url).path).stem or "book"
         stored = delivery.save(safe_filename(stem, "epub"), body)
-        return Result(stem, "epub", stored)
+        t, a = epub_meta(body)
+        return Result(t or stem, "epub", stored, author=a, data=body)
     if ctype and not (ctype.startswith("text/") or "html" in ctype or "xml" in ctype):
         raise GleanError(f"that link is a {ctype} file, which gleaner doesn't know how to convert")
     page = decode_html(body)
     art = extract_article(page, final_url)
     fetch_images(art)
-    stored = delivery.save(safe_filename(art.title, "epub"), build_epub(art))
+    data = build_epub(art)
+    stored = delivery.save(safe_filename(art.title, "epub"), data)
     words = len(re.sub(r"<[^>]+>", " ", art.html_body).split())
     note = f"{words:,} words, about {max(1, round(words / 230))} min"
     if art.images:
         note += f", {len(art.images)} image{'s' if len(art.images) != 1 else ''}"
-    return Result(art.title, "article", stored, note)
+    return Result(art.title, "article", stored, note, author=art.author or art.source, data=data)
 
 
 def decode_html(body: bytes) -> str:
@@ -741,23 +747,28 @@ def glean_attachment(filename: str, data: bytes, delivery: Delivery) -> Result:
     stem = Path(filename).stem
     title = re.sub(r"[_]+", " ", stem).strip() or "Attachment"
     if ext == ".pdf" or data[:5] == b"%PDF-":
-        return Result(title, "pdf", delivery.save(safe_filename(title, "pdf"), data))
+        return Result(title, "pdf", delivery.save(safe_filename(title, "pdf"), data), data=data)
     if ext == ".epub":
-        return Result(title, "epub", delivery.save(safe_filename(title, "epub"), data))
+        t, a = epub_meta(data)
+        return Result(t or title, "epub", delivery.save(safe_filename(title, "epub"), data), author=a, data=data)
     if ext in (".html", ".htm"):
         art = extract_article(decode_html(data), "")
         art.source = art.source or "Attachment"
         fetch_images(art)
-        return Result(art.title, "article", delivery.save(safe_filename(art.title, "epub"), build_epub(art)))
+        out = build_epub(art)
+        return Result(art.title, "article", delivery.save(safe_filename(art.title, "epub"), out),
+                      author=art.author, data=out)
     if ext in (".txt", ".md", ".markdown", ".text"):
         art = text_to_article(data.decode("utf-8", "replace"))
-        return Result(art.title, "note", delivery.save(safe_filename(art.title, "epub"), build_epub(art)))
+        out = build_epub(art)
+        return Result(art.title, "note", delivery.save(safe_filename(art.title, "epub"), out), data=out)
     raise GleanError(f"gleaner doesn't know what to do with {ext or 'that'} files yet (PDF, EPUB, HTML, TXT and MD work)")
 
 
 def glean_text(text: str, delivery: Delivery) -> Result:
     art = text_to_article(text)
-    return Result(art.title, "note", delivery.save(safe_filename(art.title, "epub"), build_epub(art)))
+    out = build_epub(art)
+    return Result(art.title, "note", delivery.save(safe_filename(art.title, "epub"), out), data=out)
 
 
 # --------------------------------------------------------------------------
@@ -816,7 +827,8 @@ def glean_book(filename: str, data: bytes, delivery: Delivery) -> Result:
     check_book(name, data)
     stored = delivery.save(name, data, BOOKS_FOLDER)
     size = f"{len(data) / 1e6:.1f} MB" if len(data) >= 1e6 else f"{max(1, len(data) // 1000)} KB"
-    return Result(book_title(stored), "book", stored, size)
+    t, a = epub_meta(data) if name.lower().endswith(".epub") else ("", "")
+    return Result(book_title(stored), "book", stored, size, author=a, data=data)
 
 
 def glean_book_url(url: str, delivery: Delivery) -> Result:
@@ -1011,9 +1023,11 @@ def glean_sstack(base: str, pub_name: str, post: dict, delivery: Delivery) -> Re
     if is_paid({"body_html": art.html_body}):
         raise SstacksError("it's for paid subscribers")
     fetch_images(art)
-    stored = delivery.save(safe_filename(art.title, "epub"), build_epub(art), SSTACKS_FOLDER)
+    data = build_epub(art)
+    stored = delivery.save(safe_filename(art.title, "epub"), data, SSTACKS_FOLDER)
     words = len(re.sub(r"<[^>]+>", " ", art.html_body).split())
-    return Result(art.title, "article", stored, f"{words:,} words, about {max(1, round(words / 230))} min")
+    return Result(art.title, "article", stored, f"{words:,} words, about {max(1, round(words / 230))} min",
+                  author=art.author or pub_name, data=data)
 
 
 class Sstacks:
@@ -1145,7 +1159,7 @@ def screensaver_name(message_id: int, index: int, hint: str) -> str:
 def glean_screensaver(message_id: int, index: int, data: bytes, hint: str, centred: bool, delivery: Delivery) -> Result:
     png = make_screensaver(data, centred, seed=message_id * 100 + index)
     stored = delivery.save(screensaver_name(message_id, index, hint), png, SCREENS_FOLDER)
-    return Result(Path(hint).stem if hint else "image", "screen", stored)
+    return Result(Path(hint).stem if hint else "image", "screen", stored, data=png)
 
 
 def glean_screensaver_url(message_id: int, index: int, url: str, centred: bool, delivery: Delivery) -> Result:
@@ -1244,17 +1258,31 @@ def describe_release(obj: dict | None) -> str:
 
 def listen_to(ctx: Ctx, url: str, target: str) -> str:
     """One line for the reply, or raise CtxError."""
+    return listen_to_full(ctx, url, target)[0]
+
+
+def release_names(obj: dict | None) -> tuple[str, str]:
+    """(album, artist) as ctx.fm names them, for the shelf"""
+    if not obj:
+        return "", ""
+    artists = ", ".join(a.get("display_name", "") for a in obj.get("artists") or [] if a.get("display_name"))
+    return obj.get("display_name") or "", artists
+
+
+def listen_to_full(ctx: Ctx, url: str, target: str) -> tuple[str, dict | None]:
+    """(reply line, ctx.fm's release), or raise CtxError."""
     job = ctx.add_url(url, target)
     status = job.get("status")
     if status == "COMPLETED":
         where = "collection" if target == "collection" else "queue"
+        obj = job.get("media_object")
         if job.get("library_entry_was_existing"):
-            return f"🎵 {describe_release(job.get('media_object'))}, already in your library"
-        return f"🎵 {describe_release(job.get('media_object'))} → added to your {where}"
+            return f"🎵 {describe_release(obj)}, already in your library", obj
+        return f"🎵 {describe_release(obj)} → added to your {where}", obj
     if status == "FAILED":
         why = job.get("error_message") or (job.get("error_code") or "unknown reason").replace("_", " ").lower()
         raise CtxError(f"ctx.fm couldn't add it: {why}")
-    return "🕒 ctx.fm is still working on that one; it will land in your queue when it's done"
+    return "🕒 ctx.fm is still working on that one; it will land in your queue when it's done", None
 
 
 def wants_collection(text: str) -> bool:
@@ -1525,6 +1553,7 @@ class Gleaner(discord.Client):
         self.sstacks_lock = asyncio.Lock()
         self.glean_state = GleanState(CONFIG_DIR / GLEAN_STATE)
         self.glean_lock = asyncio.Lock()
+        self.shelf = Shelf()
 
     async def setup_hook(self):
         asyncio.create_task(self.sstacks_loop())
@@ -1668,6 +1697,15 @@ class Gleaner(discord.Client):
         finally:
             self.in_flight.discard(message.id)
 
+    # ---- the shelf --------------------------------------------------------
+
+    async def shelve(self, **kw):
+        """Put a copy of what was just delivered on the shelf. Never stops a delivery."""
+        try:
+            await asyncio.to_thread(self.shelf.add, **kw)
+        except Exception:
+            log.exception("couldn't put %r on the shelf", kw.get("text"))
+
     # ---- #glean-index ---------------------------------------------------
 
     def glean_channel(self):
@@ -1717,6 +1755,11 @@ class Gleaner(discord.Client):
                 msg = await channel.send(glean_post(g, link), suppress_embeds=True)
                 self.glean_state.add(gid, msg.id, g, link)
                 await asyncio.to_thread(append_record, GLEAN_RECORD, glean_record_line(g, link))
+                try:                                    # filed by when it was gleaned on cyby
+                    when = dt.datetime.strptime(g.get("gleaned_at", ""), "%Y-%m-%d %H:%M").astimezone()
+                except ValueError:
+                    when = None
+                await self.shelve(kind="glean", text=g["text"], source=link or g.get("title") or "", when=when)
                 await asyncio.to_thread(self.delivery.delete, name, GLEAN_FOLDER)
                 posted += 1
                 log.info("glean posted: %s", g["text"][:60])
@@ -1930,6 +1973,8 @@ class Gleaner(discord.Client):
                     st.data["sent"].append(time.time())
                     delivered += 1
                     notes.append(f"📰 **{res.title}** · {sub['name']} ({res.note})")
+                    await self.shelve(kind="article", text=res.title, author=res.author, data=res.data,
+                                      filename=res.stored_as, source=item["post"].get("url", ""))
                     log.info("sstacks delivered %s -> %s", item["post"]["url"], res.stored_as)
                 except SstacksError:
                     q.pop(0)
@@ -1980,8 +2025,12 @@ class Gleaner(discord.Client):
         for index, (kind, item) in enumerate(jobs, 1):
             try:
                 if kind == "listen":
-                    line = await asyncio.to_thread(listen_to, self.ctx, item, target)
+                    line, obj = await asyncio.to_thread(listen_to_full, self.ctx, item, target)
                     lines.append(line)
+                    album, artist = release_names(obj)
+                    if album:
+                        await self.shelve(kind="music", text=album, author=artist, source=item,
+                                          when=message.created_at)
                     log.info("ctx.fm %s: %s", target, item)
                     continue
                 if kind == "image":
@@ -2002,6 +2051,10 @@ class Gleaner(discord.Client):
                     res = await asyncio.to_thread(glean_attachment, item.filename, data, self.delivery)
                 else:
                     res = await asyncio.to_thread(glean_text, item, self.delivery)
+                shelf_kind = {"screen": "image", "book": "book"}.get(res.kind, "article")
+                await self.shelve(kind=shelf_kind, text=res.title, author=res.author, data=res.data,
+                                  filename=res.stored_as, when=message.created_at,
+                                  source=item if isinstance(item, str) and item.startswith("http") else "")
                 icon = {"article": "📰", "pdf": "📄", "epub": "📘", "note": "📝", "screen": "🖼", "book": "📚"}[res.kind]
                 extra = f" ({res.note})" if res.note else ""
                 lines.append(f"{icon} **{res.title}**{extra}")

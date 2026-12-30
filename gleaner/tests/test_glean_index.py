@@ -79,7 +79,8 @@ def make_bot(tmp: Path, channel: FakeChannel):
     )
     bot.get_channel = lambda cid: channel
     bot.kind_of = lambda ch: "glean" if getattr(ch, "name", None) == "glean-index" else None
-    for name in ("post_gleans", "handle_glean", "on_raw_reaction_add"):
+    bot.shelf = gleaner.Shelf(tmp / "shelf")
+    for name in ("post_gleans", "handle_glean", "on_raw_reaction_add", "shelve"):
         setattr(bot, name, types.MethodType(getattr(gleaner.Gleaner, name), bot))
     return bot
 
@@ -140,6 +141,10 @@ async def main():
           rec[0] == "2026-12-30 21:14 · slop · On Slop - A. Writer · https://example.org/on-slop", rec[:1])
     check("record line for a passage", rec[1].startswith("2026-12-30 21:14 · the Library of Babel, a *universe*"
                                                          " of hexagons · Labyrinths - Jorge Luis Borges · The Library of Babel"), rec[1:2])
+
+    shelved = sorted((tmp / "shelf").rglob("*.txt"))
+    lines = shelved[0].read_text().splitlines() if shelved else []
+    check("gleans go on the shelf too", "“slop”" in lines and "“fuligin”" in lines, lines)
 
     print("nothing twice")
     d.save("20261230-211418-1-794.json", cyby_glean("20261230-211418-1-794", "word", "slop"),
