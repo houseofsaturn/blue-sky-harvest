@@ -50,7 +50,7 @@ import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.10.1"
+__version__ = "0.10.2"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (
@@ -1413,9 +1413,9 @@ def glean_post(g: dict, link: str | None) -> str:
 
 
 def glean_record_line(g: dict, link: str | None) -> str:
-    """one line of the glean-index record: date time · passage · where from"""
+    """one line of the glean-index record: date time · passage · Title - Author · Chapter · link"""
     when = (g.get("gleaned_at") or dt.datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
-    where = " — ".join(x for x in (g.get("title"), g.get("authors")) if x)
+    where = " - ".join(x for x in (g.get("title"), g.get("authors")) if x)   # a plain hyphen (JC)
     if g.get("chapter") and g.get("chapter") != g.get("title"):
         where = f"{where} · {g['chapter']}" if where else g["chapter"]
     parts = [when, g["text"], where, link or ""]

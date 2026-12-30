@@ -70,7 +70,7 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
-- **gleaner 0.10.1** (30 Dec 2026): #glean-index (see the glean notes under Next).
+- **gleaner 0.10.2** (30 Dec 2026): #glean-index (see the glean notes under Next).
 - **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
   `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
   `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
@@ -403,8 +403,8 @@ read `koreader/crash.log` first.
 **gleaner half built (30 Dec 2026, gleaner 0.10.0; JC made #glean-index):** `glean_loop` checks Dropbox
 `glean-index/` every 60 s, posts each glean (quoted, `-# from *Title*, Author · Chapter`,
 `-# <link>`; link read from the gleaned EPUB's DC:source by matching `file`/`folder`; books from
-#readings usually have none), appends `~/glean-index.txt` (`date · text · Title — Author · Chapter ·
-link`), then deletes the JSON. State `~/.gleaner/glean-index.json` (glean id → post; post → text,
+#readings usually have none), appends `~/glean-index.txt` (`date · text · Title - Author · Chapter ·
+link`; plain hyphen since 0.10.2), then deletes the JSON. State `~/.gleaner/glean-index.json` (glean id → post; post → text,
 replies, kept) so nothing posts twice. 🍃 deletes the post + gleaner's wiki/link replies (JC's own
 `wiki` messages too if the bot may; else left); 🌱 sets kept. Reply `wiki` / `link` → `tools/wikilookup.py`
 (0.1.0; reuses connections.py's Wiki; exact title first, else nearest suggestion labelled "Closest page")
@@ -423,7 +423,8 @@ between comes in the future when a season has passed. Like the theology idea of 
 closes untouched at the equinox/solstice. **One master list per season**, in arrival order, no dates,
 links or sources: `<season>.txt` (plain, the lasting form) + `<season>.epub` (same list for cyby, remade
 as items arrive). Line formats: glean (word or passage) `“slop”` (EPUB italic); article / sstack
-`Title — Author`; book `TITLE IN CAPITALS — Author` (EPUB small caps); music `♪ Album — Artist`; image
+`Title - Author`; book `TITLE IN CAPITALS - Author` (EPUB small caps); music `♪ Album - Artist`;
+**always a plain hyphen " - ", never an em dash "—"** (JC: an em dash reads as AI-generated); image
 `[image N]` in the txt (files in the season folder), the picture itself (greyscale) in the EPUB. The items
 themselves sit in the season folder behind the list, each carrying its own source. Sizes: ~100–300 MB a
 season, fine. **First:** backfill **autumn 2026** (as a finished, closed example) and **winter 2026–27**

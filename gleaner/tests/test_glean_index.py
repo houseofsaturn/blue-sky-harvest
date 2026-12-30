@@ -137,9 +137,9 @@ async def main():
     rec = (tmp / "glean-index.txt").read_text().splitlines()
     check("three lines in the record", len(rec) == 3, rec)
     check("record line: date · word · source · link",
-          rec[0] == "2026-12-30 21:14 · slop · On Slop — A. Writer · https://example.org/on-slop", rec[:1])
+          rec[0] == "2026-12-30 21:14 · slop · On Slop - A. Writer · https://example.org/on-slop", rec[:1])
     check("record line for a passage", rec[1].startswith("2026-12-30 21:14 · the Library of Babel, a *universe*"
-                                                         " of hexagons · Labyrinths — Jorge Luis Borges · The Library of Babel"), rec[1:2])
+                                                         " of hexagons · Labyrinths - Jorge Luis Borges · The Library of Babel"), rec[1:2])
 
     print("nothing twice")
     d.save("20261230-211418-1-794.json", cyby_glean("20261230-211418-1-794", "word", "slop"),
