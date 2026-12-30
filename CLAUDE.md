@@ -398,6 +398,7 @@ missing). Fixed by unzipping `koreader-kindlepw2-v2026.07.1.zip` (GitHub release
 (keeps settings, plugins, dicts). `diskutil verifyVolume` found the FAT volume clean. Settings backed up to
 `~/cyby-backup/2026-12-30` on the Mac; `2-cyby-title.lua` patch restored. If KOReader won't start again:
 read `koreader/crash.log` first.
+**cyby half DONE (30 Dec 2026):** JC confirmed words and passages glean and stay underlined on cyby.
 **gleaner half not built yet**: watch glean-index/, post to #glean-index (passage + source; link back
 via the gleanings EPUB's DC:source), 🍃/🌱, append `~/glean-index.txt`, `!last N`, reply `wiki`/`link`.
 
