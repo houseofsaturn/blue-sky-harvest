@@ -70,7 +70,7 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
-- **gleaner 0.10.0** (30 Dec 2026): #glean-index (see the glean notes under Next).
+- **gleaner 0.10.1** (30 Dec 2026): #glean-index (see the glean notes under Next).
 - **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
   `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
   `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
@@ -401,7 +401,7 @@ missing). Fixed by unzipping `koreader-kindlepw2-v2026.07.1.zip` (GitHub release
 read `koreader/crash.log` first.
 **cyby half DONE (30 Dec 2026):** JC confirmed words and passages glean and stay underlined on cyby.
 **gleaner half built (30 Dec 2026, gleaner 0.10.0; JC made #glean-index):** `glean_loop` checks Dropbox
-`glean-index/` every 60 s, posts each glean (word bold / passage quoted, `-# from *Title*, Author · Chapter`,
+`glean-index/` every 60 s, posts each glean (quoted, `-# from *Title*, Author · Chapter`,
 `-# <link>`; link read from the gleaned EPUB's DC:source by matching `file`/`folder`; books from
 #readings usually have none), appends `~/glean-index.txt` (`date · text · Title — Author · Chapter ·
 link`), then deletes the JSON. State `~/.gleaner/glean-index.json` (glean id → post; post → text,
@@ -410,7 +410,8 @@ replies, kept) so nothing posts twice. 🍃 deletes the post + gleaner's wiki/li
 (0.1.0; reuses connections.py's Wiki; exact title first, else nearest suggestion labelled "Closest page")
 run with system python3 because gleaner's venv has no libzim. `!last [N≤50]`, `!check`, `!help`.
 Reactions made while gleaner is offline are missed (no catch-up for them). Tests:
-`gleaner/tests/test_glean_index.py` (30 checks). **Not yet deployed / tested live.**
+`gleaner/tests/test_glean_index.py` (30 checks). **Live and working (30 Dec 2026).** 0.10.1: words are
+quoted like passages, no bold (JC wanted one look for every glean).
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a

@@ -50,7 +50,7 @@ import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (
@@ -1399,10 +1399,7 @@ def glean_source(g: dict, link: str | None) -> str:
 
 def glean_post(g: dict, link: str | None) -> str:
     text = discord.utils.escape_markdown(g["text"])
-    if g.get("kind") == "word":
-        body = f"**{text}**"
-    else:
-        body = "\n".join("> " + line for line in text.splitlines() or [text])
+    body = "\n".join("> " + line for line in text.splitlines() or [text])   # words and passages alike (JC)
     src = glean_source(g, link)
     lines = [body]
     if src:

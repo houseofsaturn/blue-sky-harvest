@@ -123,7 +123,7 @@ async def main():
     posts = list(channel.sent.items())
     check("three gleans posted, oldest first", n == 3 and len(posts) == 3, (n, len(posts)))
     word = posts[0][1] if posts else ""
-    check("word in bold", word.startswith("**slop**"), word)
+    check("word quoted, like passages", word.startswith("> slop\n"), word)
     check("source line: title, author", "-# from *On Slop*, A. Writer" in word, word)
     check("chapter left out when it's just the title", "·" not in word.splitlines()[1], word)
     check("link back to the article", "-# <https://example.org/on-slop>" in word, word)
