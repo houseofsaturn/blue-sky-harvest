@@ -413,6 +413,25 @@ Reactions made while gleaner is offline are missed (no catch-up for them). Tests
 `gleaner/tests/test_glean_index.py` (30 checks). **Live and working (30 Dec 2026).** 0.10.1: words are
 quoted like passages, no bold (JC wanted one look for every glean).
 
+**Seasonal batches: design settled (cyby chat, 30 Dec 2026), not built.** Full notes: claude.ai project doc
+`ideas/batches.md`. In short: **the shelf** on fatline (`~/shelf/<season>/`): gleaner keeps a copy of
+**everything** it delivers (articles, sstacks, books from #readings, sleep-screen images, #listenings
+music, gleans), filed by arrival date. Seasons run solstice/equinox to solstice/equinox, **named plainly**
+(`autumn-2026`, `winter-2026-27`, `spring-2027`…; heading line "winter 2026–27"). **No editing, no 🍃,
+no review** (JC: "whatever is gleaned and collected sits next to one another… the context and the threads
+between comes in the future when a season has passed. Like the theology idea of typology."). A season
+closes untouched at the equinox/solstice. **One master list per season**, in arrival order, no dates,
+links or sources: `<season>.txt` (plain, the lasting form) + `<season>.epub` (same list for cyby, remade
+as items arrive). Line formats: glean (word or passage) `“slop”` (EPUB italic); article / sstack
+`Title — Author`; book `TITLE IN CAPITALS — Author` (EPUB small caps); music `♪ Album — Artist`; image
+`[image N]` in the txt (files in the season folder), the picture itself (greyscale) in the EPUB. The items
+themselves sit in the season folder behind the list, each carrying its own source. Sizes: ~100–300 MB a
+season, fine. **First:** backfill **autumn 2026** (as a finished, closed example) and **winter 2026–27**
+so far, from Dropbox (dated by delivery), Discord history (#listenings, dates) and `~/glean-index.txt`.
+**Reality log parked** (lives in the New Models Google Sheet, fatline can't read it). Bespoke batches later.
+Sharing caution: batches given away should carry JC's own material + titles, not full copies of
+others' articles/books.
+
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a
 reading-notes forum; weekly reading note; WIKISTACK daily cards on cyby; SSH to cyby (timed
