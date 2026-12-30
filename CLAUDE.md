@@ -388,6 +388,16 @@ spec's text_func straight onto the button), despite the API comment showing `tex
 Now a fixed `text = "glean"`; the callback relabels it "gleaned". `enable_func` *does* get the popup.
 Test now calls labels the real way. (JC's first install also picked up an old zip in ~/Downloads:
 `grep -c glean` gives 16 for the old plugin, 63+ for the new one.)
+**Working on cyby (30 Dec 2026):** 3 test gleans arrived in Dropbox `Apps/cyby/glean-index/`. JC asked for
+gleaned **words underlined too** ("so we can keep track what has been gleaned"): the dictionary glean now
+sets `dict_popup.save_highlight` with drawer "underscore" (the popup's own Highlight mechanism; saved on
+close) and relabels its Highlight button "Unhighlight". **Incident (30 Dec 2026):** after the dictionary
+hang JC force-restarted cyby; KOReader then wouldn't start (crash.log: `module
+'apps/filemanager/filemanagerbookinfo' not found`, a KOReader core file gone; `koreader/patches/` was also
+missing). Fixed by unzipping `koreader-kindlepw2-v2026.07.1.zip` (GitHub release) over /Volumes/Kindle/
+(keeps settings, plugins, dicts). `diskutil verifyVolume` found the FAT volume clean. Settings backed up to
+`~/cyby-backup/2026-12-30` on the Mac; `2-cyby-title.lua` patch restored. If KOReader won't start again:
+read `koreader/crash.log` first.
 **gleaner half not built yet**: watch glean-index/, post to #glean-index (passage + source; link back
 via the gleanings EPUB's DC:source), 🍃/🌱, append `~/glean-index.txt`, `!last N`, reply `wiki`/`link`.
 

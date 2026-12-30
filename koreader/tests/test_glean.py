@@ -212,7 +212,14 @@ def main():
         local b = { width = 10, texts = {} }
         function b:setText(t) table.insert(self.texts, t) end
         function b:disable() self.disabled = true end
-        local popup = { lookupword = word, button_table = { button_by_id = { glean = b } } }
+        local hb = { width = 10 }
+        function hb:setText(t) self.text = t end
+        function hb:refresh() end
+        local popup = { lookupword = word,
+                        highlight = { selected_text = { text = word } },
+                        isDocless = function() return false end,
+                        button_table = { button_by_id = { glean = b },
+                                         getButtonById = function(_, id) return id == "highlight" and hb or nil end } }
         local spec = ui.dictionary.specs["glean"]
         -- like KOReader's DictQuickLookup + Button: enable_func gets the popup, but a
         -- text_func would be called with NO arguments (that crashed the real popup)
@@ -220,9 +227,13 @@ def main():
         local enabled_before = spec.enable_func(popup)
         spec.callback(popup)
         spec.callback(popup)                -- a second tap does nothing
-        return before, b.texts[#b.texts], spec.enable_func(popup), b.disabled, enabled_before
+        return before, b.texts[#b.texts], spec.enable_func(popup), b.disabled, enabled_before,
+               popup.save_highlight, popup.highlight.selected_text.drawer, hb.text
     end''')
-    before, after, enabled, disabled, enabled_before = tap(ui, "fuligin")
+    before, after, enabled, disabled, enabled_before, save_hl, drawer, hb_text = tap(ui, "fuligin")
+    check("word will be saved as a highlight when the window closes", save_hl is True)
+    check("word is underlined, like passages", drawer == "underscore", drawer)
+    check("window's Highlight button agrees (shows Unhighlight)", hb_text == "Unhighlight", hb_text)
     check("label works the way KOReader asks for it (no arguments)", before == "glean", before)
     check("enabled before the tap", enabled_before is True)
     q = lua_list(T.queue())

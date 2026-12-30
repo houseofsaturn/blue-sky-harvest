@@ -651,6 +651,20 @@ function Gleanings:registerGleanButtons()
                     button:disable()
                     UIManager:setDirty(dict_popup, function() return "ui", button.dimen end)
                 end
+                -- Keep the word marked in the book, like the passages: the popup's own
+                -- Highlight button sets save_highlight, and the popup saves it on close.
+                local hl = dict_popup.highlight
+                if hl and hl.selected_text and not (dict_popup.isDocless and dict_popup:isDocless()) then
+                    hl.selected_text.drawer = "underscore"
+                    dict_popup.save_highlight = true
+                    pcall(function()
+                        local hb = dict_popup.button_table:getButtonById("highlight")
+                        if hb then
+                            hb:setText(_("Unhighlight"), hb.width)
+                            hb:refresh()
+                        end
+                    end)
+                end
                 self:glean("word", word, self:gleanContext())
             end,
         })
