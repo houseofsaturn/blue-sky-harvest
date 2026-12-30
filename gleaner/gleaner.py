@@ -34,12 +34,14 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -48,7 +50,7 @@ import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.9.2"
+__version__ = "0.10.0"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (
@@ -91,6 +93,7 @@ class Settings:
     listen_channel: str = "listening"
     books_channel: str = "readings"
     sstacks_channel: str = "sstacks"
+    glean_channel: str = "glean-index"
     ctx_api_key: str = ""
     ctx_base: str = "https://ctx.fm"
     mode: str = "local"                  # "local" or "api"
@@ -113,6 +116,7 @@ class Settings:
         s.listen_channel = env.get("LISTEN_CHANNEL", s.listen_channel).lstrip("#")
         s.books_channel = env.get("BOOKS_CHANNEL", s.books_channel).lstrip("#")
         s.sstacks_channel = env.get("SSTACKS_CHANNEL", s.sstacks_channel).lstrip("#")
+        s.glean_channel = env.get("GLEAN_CHANNEL", s.glean_channel).lstrip("#")
         s.ctx_api_key = env.get("CTX_API_KEY", "")
         s.ctx_base = env.get("CTX_BASE_URL", s.ctx_base).rstrip("/")
         s.mode = env.get("MODE", s.mode).lower()
@@ -202,6 +206,39 @@ class Delivery:
                 p.unlink()
                 gone += 1
         return gone
+
+    def names(self, subfolder: str = "") -> list[str]:
+        """every file in `subfolder`, sorted by name"""
+        if self.s.mode == "api":
+            return sorted(self._list_recent(100000, subfolder))
+        folder = self.target_dir() / subfolder if subfolder else self.target_dir()
+        if not folder.exists():
+            return []
+        return sorted(p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith("."))
+
+    def read(self, filename: str, subfolder: str = "") -> bytes:
+        if self.s.mode == "api":
+            arg = {"path": self._remote_path(filename, subfolder)}
+            req = urllib.request.Request(
+                "https://content.dropboxapi.com/2/files/download",
+                headers={"Authorization": f"Bearer {self._token()}",
+                         "Dropbox-API-Arg": json.dumps(arg, ensure_ascii=True)},
+            )
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        folder = self.target_dir() / subfolder if subfolder else self.target_dir()
+        return (folder / filename).read_bytes()
+
+    def delete(self, filename: str, subfolder: str = "") -> None:
+        if self.s.mode == "api":
+            try:
+                self._api("files/delete_v2", {"path": self._remote_path(filename, subfolder)})
+            except urllib.error.HTTPError as e:
+                if e.code != 409:            # already gone is fine
+                    raise
+            return
+        folder = self.target_dir() / subfolder if subfolder else self.target_dir()
+        (folder / filename).unlink(missing_ok=True)
 
     # ---- Dropbox API ----
     def _token(self) -> str:
@@ -1265,6 +1302,218 @@ def wants_centre(text: str) -> bool:
     return bool(re.search(r"\bcent(re|er|red|ered)\b", text or "", re.I))
 
 
+# --------------------------------------------------------------------------
+# #glean-index: gleans coming back from cyby
+# --------------------------------------------------------------------------
+# cyby's "glean" button uploads one small JSON file per glean to glean-index/ in the
+# Dropbox app folder. gleaner posts each to #glean-index, adds a line to the record on
+# fatline (~/glean-index.txt, never posted, never in the repo) and removes the file.
+# 🍃 on a post clears it (the record keeps it); 🌱 marks it kept.
+# Reply `wiki` or `link` to a glean: answered from fatline's own Wikipedia (.zim).
+
+GLEAN_FOLDER = "glean-index"             # Dropbox subfolder cyby sends gleans to
+GLEAN_STATE = "glean-index.json"         # in ~/.gleaner: which gleans are posted, and where
+GLEAN_RECORD = Path(os.path.expanduser(os.environ.get("GLEAN_RECORD", "~/glean-index.txt")))
+GLEAN_POLL = 60                          # seconds between looks at the Dropbox folder
+GLEAN_CLEAR = "🍃"
+GLEAN_KEEP = "🌱"
+GLEAN_LAST_MAX = 50
+BAD_GLEANS: set = set()                  # unreadable files already reported
+# cyby's local folders -> Dropbox subfolders the EPUB came from (for the link back)
+GLEAN_SOURCE_FOLDERS = {"gleanings": "", "readings": BOOKS_FOLDER, "sstacks": SSTACKS_FOLDER}
+WIKILOOKUP = Path(__file__).resolve().parent.parent / "tools" / "wikilookup.py"
+WIKI_PYTHON = os.environ.get("WIKI_PYTHON", "/usr/bin/python3")   # has python3-libzim on fatline
+
+GLEAN_HELP = """**gleaner** brings your gleans back from cyby. On cyby, tap **glean** on a word (dictionary
+window) or a passage (highlight menu); it arrives here at cyby's next sync.
+
+React to a glean:
+• 🍃  clear it from the channel (it stays in the glean-index record on fatline)
+• 🌱  keep it
+
+Reply to a glean with:
+• `wiki`  the opening of its Wikipedia article (from fatline's own copy)
+• `link`  just the Wikipedia link
+
+Commands:
+• `!last` or `!last 20`  the most recent gleans from the record (up to 50)"""
+
+
+def parse_glean(data: bytes) -> dict:
+    g = json.loads(data.decode("utf-8"))
+    if not isinstance(g, dict) or not (g.get("text") or "").strip():
+        raise ValueError("not a glean")
+    g["text"] = " ".join(str(g["text"]).split())
+    return g
+
+
+def epub_source(data: bytes) -> str | None:
+    """the web address gleaner stored in an EPUB (DC:source), if any"""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            container = z.read("META-INF/container.xml").decode("utf-8", "replace")
+            m = re.search(r'full-path="([^"]+)"', container)
+            opf = z.read(m.group(1) if m else "content.opf").decode("utf-8", "replace")
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return None
+    m = re.search(r"<dc:source[^>]*>\s*([^<\s]+)\s*</dc:source>", opf)
+    return html.unescape(m.group(1)) if m and m.group(1).startswith("http") else None
+
+
+def cyby_local_name(name: str) -> str:
+    """what cyby's plugin calls a Dropbox file on the Kindle (FAT32 can't hold these)"""
+    return re.sub(r'[\\/:*?"<>|]', "", name)
+
+
+def glean_link(delivery: "Delivery", g: dict) -> str | None:
+    """the link back to the original article, read from the EPUB cyby was reading"""
+    sub = GLEAN_SOURCE_FOLDERS.get(g.get("folder") or "")
+    name = g.get("file") or ""
+    if sub is None or not name.lower().endswith(".epub"):
+        return None
+    try:
+        names = delivery.names(sub)
+        match = name if name in names else next((n for n in names if cyby_local_name(n) == name), None)
+        if not match:
+            return None
+        return epub_source(delivery.read(match, sub))
+    except Exception:
+        log.warning("couldn't read %s to find its link", name, exc_info=True)
+        return None
+
+
+def glean_source(g: dict, link: str | None) -> str:
+    """where it was found: *Title*, Author · Chapter"""
+    title = (g.get("title") or "").strip()
+    bits = []
+    if title:
+        bits.append(f"*{discord.utils.escape_markdown(title)}*")
+    if g.get("authors"):
+        bits.append(discord.utils.escape_markdown(str(g["authors"]).strip()))
+    chapter = (g.get("chapter") or "").strip()
+    line = ", ".join(bits)
+    if chapter and chapter != title:
+        line = f"{line} · {discord.utils.escape_markdown(chapter)}" if line else discord.utils.escape_markdown(chapter)
+    return line
+
+
+def glean_post(g: dict, link: str | None) -> str:
+    text = discord.utils.escape_markdown(g["text"])
+    if g.get("kind") == "word":
+        body = f"**{text}**"
+    else:
+        body = "\n".join("> " + line for line in text.splitlines() or [text])
+    src = glean_source(g, link)
+    lines = [body]
+    if src:
+        lines.append(f"-# from {src}")
+    if link:
+        lines.append(f"-# <{link}>")
+    out = "\n".join(lines)
+    if len(out) > 1990:                     # cyby trims to 1,500 characters, but be safe
+        out = out[:1985] + "…"
+    return out
+
+
+def glean_record_line(g: dict, link: str | None) -> str:
+    """one line of the glean-index record: date time · passage · where from"""
+    when = (g.get("gleaned_at") or dt.datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
+    where = " — ".join(x for x in (g.get("title"), g.get("authors")) if x)
+    if g.get("chapter") and g.get("chapter") != g.get("title"):
+        where = f"{where} · {g['chapter']}" if where else g["chapter"]
+    parts = [when, g["text"], where, link or ""]
+    return " · ".join(" ".join(str(p).split()) for p in parts if p)
+
+
+def append_record(path: Path, line: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def last_records(path: Path, n: int) -> list[str]:
+    try:
+        lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    except FileNotFoundError:
+        return []
+    return lines[-n:]
+
+
+class GleanState:
+    """~/.gleaner/glean-index.json: glean id -> post, and post -> glean (for 🍃 and replies)"""
+
+    def __init__(self, path: Path):
+        self.path = path
+        try:
+            self.data = json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            self.data = {}
+        self.data.setdefault("posted", {})       # glean id -> message id
+        self.data.setdefault("posts", {})        # message id -> {glean id, text, kind, title, replies, kept}
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1))
+        tmp.replace(self.path)
+
+    def posted(self, glean_id: str) -> bool:
+        return glean_id in self.data["posted"]
+
+    def add(self, glean_id: str, message_id: int, g: dict, link: str | None):
+        self.data["posted"][glean_id] = message_id
+        self.data["posts"][str(message_id)] = {
+            "glean": glean_id, "text": g["text"], "kind": g.get("kind"), "title": g.get("title"),
+            "link": link, "replies": [], "kept": False,
+        }
+        self.save()
+
+    def post(self, message_id: int) -> dict | None:
+        return self.data["posts"].get(str(message_id))
+
+    def forget(self, message_id: int):
+        p = self.data["posts"].pop(str(message_id), None)
+        self.save()
+        return p
+
+
+def wiki_lookup(text: str) -> dict:
+    """ask tools/wikilookup.py (system python3, which has libzim) about a word or title"""
+    if not WIKILOOKUP.exists():
+        raise GleanError("the Wikipedia lookup tool isn't on this machine")
+    try:
+        out = subprocess.run([WIKI_PYTHON, str(WIKILOOKUP), text], capture_output=True, text=True, timeout=90)
+    except FileNotFoundError:
+        raise GleanError(f"no {WIKI_PYTHON} to run the Wikipedia lookup")
+    except subprocess.TimeoutExpired:
+        raise GleanError("the Wikipedia lookup took too long")
+    if out.returncode != 0:
+        msg = (out.stderr or out.stdout).strip().splitlines()
+        raise GleanError(msg[-1] if msg else "the Wikipedia lookup failed")
+    return json.loads(out.stdout)
+
+
+def wiki_reply(res: dict, want: str) -> str:
+    if not res.get("found"):
+        sugg = res.get("suggestions") or []
+        more = ("\nClosest titles: " + ", ".join(sugg[:5])) if sugg else ""
+        return "Nothing for that in fatline's Wikipedia." + more
+    title = discord.utils.escape_markdown(res["title"])
+    head = f"**{title}**" if res.get("exact") else f"Closest page: **{title}**"
+    if want == "link":
+        return f"{head}\n<{res['url']}>"
+    intro = discord.utils.escape_markdown(res.get("intro") or "")
+    lines = [head]
+    if intro:
+        lines.append("> " + intro)
+    if res.get("disambig"):
+        lines.append("-# That name has several meanings; the link lists them.")
+    lines.append(f"-# <{res['url']}>")
+    return "\n".join(lines)[:1990]
+
+
 class Gleaner(discord.Client):
     def __init__(self, settings: Settings):
         intents = discord.Intents.default()
@@ -1277,9 +1526,12 @@ class Gleaner(discord.Client):
         self.catchup_lock = asyncio.Lock()
         self.sstacks = Sstacks(CONFIG_DIR / SSTACKS_STATE)
         self.sstacks_lock = asyncio.Lock()
+        self.glean_state = GleanState(CONFIG_DIR / GLEAN_STATE)
+        self.glean_lock = asyncio.Lock()
 
     async def setup_hook(self):
         asyncio.create_task(self.sstacks_loop())
+        asyncio.create_task(self.glean_loop())
 
     async def on_ready(self):
         log.info("gleaner %s logged in as %s; watching %s; delivering to %s",
@@ -1293,7 +1545,7 @@ class Gleaner(discord.Client):
 
     def channel_names(self) -> tuple:
         names = (self.settings.channel_name, self.settings.screens_channel, self.settings.books_channel,
-                 self.settings.sstacks_channel)
+                 self.settings.sstacks_channel, self.settings.glean_channel)
         return names + (self.settings.listen_channel,) if self.ctx.ready else names
 
     def kind_of(self, channel) -> str | None:
@@ -1306,6 +1558,8 @@ class Gleaner(discord.Client):
             return "books"
         if name == self.settings.sstacks_channel:
             return "sstacks"
+        if name == self.settings.glean_channel:
+            return "glean"
         if name == self.settings.channel_name:
             return "gleanings"
         return None
@@ -1376,6 +1630,9 @@ class Gleaner(discord.Client):
         if kind == "sstacks" and command != "!ping":
             await self.handle_sstacks(message, content, command, catching_up)
             return
+        if kind == "glean" and command != "!ping":
+            await self.handle_glean(message, content, command)
+            return
         if command in ("!help", "!gleaner"):
             text = {"screens": SCREENS_HELP, "listen": LISTEN_HELP, "books": BOOKS_HELP}.get(kind, HELP)
             await message.reply(text, mention_author=False)
@@ -1413,6 +1670,127 @@ class Gleaner(discord.Client):
             await self.run_jobs(message, jobs, catching_up)
         finally:
             self.in_flight.discard(message.id)
+
+    # ---- #glean-index ---------------------------------------------------
+
+    def glean_channel(self):
+        for c in self.watched_channels():
+            if c.name == self.settings.glean_channel:
+                return c
+        return None
+
+    async def glean_loop(self):
+        await self.wait_until_ready()
+        await asyncio.sleep(10)
+        warned = False
+        while not self.is_closed():
+            try:
+                channel = self.glean_channel()
+                if channel is None:
+                    if not warned:
+                        log.warning("no #%s channel: gleans wait in Dropbox until it exists",
+                                    self.settings.glean_channel)
+                        warned = True
+                else:
+                    warned = False
+                    await self.post_gleans(channel)
+            except Exception:
+                log.exception("glean-index check failed")
+            await asyncio.sleep(GLEAN_POLL)
+
+    async def post_gleans(self, channel) -> int:
+        """Post every glean waiting in Dropbox, oldest first. Returns how many were posted."""
+        async with self.glean_lock:
+            names = [n for n in await asyncio.to_thread(self.delivery.names, GLEAN_FOLDER)
+                     if n.lower().endswith(".json")]
+            posted = 0
+            for name in names:
+                gid = name[:-5]
+                if self.glean_state.posted(gid):            # posted before, but the file wasn't removed
+                    await asyncio.to_thread(self.delivery.delete, name, GLEAN_FOLDER)
+                    continue
+                try:
+                    g = parse_glean(await asyncio.to_thread(self.delivery.read, name, GLEAN_FOLDER))
+                except Exception as e:
+                    if name not in BAD_GLEANS:          # say so once, not every minute
+                        BAD_GLEANS.add(name)
+                        log.warning("skipping unreadable glean %s (%s); it stays in Dropbox", name, e)
+                    continue
+                link = await asyncio.to_thread(glean_link, self.delivery, g)
+                msg = await channel.send(glean_post(g, link), suppress_embeds=True)
+                self.glean_state.add(gid, msg.id, g, link)
+                await asyncio.to_thread(append_record, GLEAN_RECORD, glean_record_line(g, link))
+                await asyncio.to_thread(self.delivery.delete, name, GLEAN_FOLDER)
+                posted += 1
+                log.info("glean posted: %s", g["text"][:60])
+            return posted
+
+    async def handle_glean(self, message, content: str, command: str):
+        if command in ("!help", "!gleaner"):
+            await message.reply(GLEAN_HELP, mention_author=False)
+            return
+        m = re.fullmatch(r"!last(?:\s+(\d+))?", command)
+        if m:
+            n = max(1, min(int(m.group(1) or 10), GLEAN_LAST_MAX))
+            lines = await asyncio.to_thread(last_records, GLEAN_RECORD, n)
+            if not lines:
+                await message.reply("The glean-index is empty so far.", mention_author=False)
+                return
+            text = f"**Last {len(lines)} glean{'s' if len(lines) != 1 else ''}**\n" + "\n".join(
+                f"{i}. {discord.utils.escape_markdown(l)}" for i, l in enumerate(lines, 1))
+            for start in range(0, len(text), 1990):          # long lists in several posts
+                await message.channel.send(text[start:start + 1990], suppress_embeds=True)
+            return
+        if command == "!check":
+            n = await self.post_gleans(message.channel)
+            await message.reply(f"{n} new glean{'s' if n != 1 else ''}." if n else "Nothing waiting.",
+                                mention_author=False, delete_after=20)
+            return
+        want = command.strip(" .!?")
+        ref = message.reference.message_id if message.reference else None
+        if want in ("wiki", "link") and ref:
+            post = self.glean_state.post(ref)
+            if post is None:
+                await message.reply("Reply to one of the gleans with `wiki` or `link`.", mention_author=False,
+                                    delete_after=20)
+                return
+            try:
+                res = await asyncio.to_thread(wiki_lookup, post["text"])
+                text = wiki_reply(res, want)
+            except GleanError as e:
+                text = f"❌ {e}"
+            answer = await message.reply(text, mention_author=False, suppress_embeds=True)
+            post.setdefault("replies", []).extend([answer.id, message.id])
+            self.glean_state.save()
+            return
+        if content.startswith("!") or want in ("wiki", "link"):
+            await message.reply("In here: react 🍃 / 🌱, reply `wiki` or `link` to a glean, or `!last`. "
+                                "`!help` for more.", mention_author=False, delete_after=20)
+
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
+        if self.user is None or payload.user_id == self.user.id:
+            return
+        channel = self.get_channel(payload.channel_id)
+        if self.kind_of(channel) != "glean":
+            return
+        emoji = str(payload.emoji)
+        post = self.glean_state.post(payload.message_id)
+        if post is None:
+            return
+        if emoji == GLEAN_CLEAR:
+            for mid in [payload.message_id] + list(post.get("replies", [])):
+                try:
+                    await channel.get_partial_message(mid).delete()
+                except discord.NotFound:
+                    pass
+                except discord.HTTPException:          # someone else's message: needs Manage Messages
+                    log.info("couldn't remove message %s (no permission); leaving it", mid)
+            self.glean_state.forget(payload.message_id)
+            log.info("glean cleared: %s", post["text"][:60])
+        elif emoji == GLEAN_KEEP:
+            post["kept"] = True
+            self.glean_state.save()
+
 
     # ---- #sstacks -------------------------------------------------------
 
@@ -1674,6 +2052,8 @@ def message_jobs(message: discord.Message, kind: str | None = "gleanings") -> li
         return [("listen", u) for u in dict.fromkeys(urls)]
     if kind == "sstacks":
         return [("subscribe", u) for u in dict.fromkeys(urls)]
+    if kind == "glean":
+        return []                                   # #glean-index is fed from cyby, not by posts
     if kind == "books":
         for url in dict.fromkeys(urls):
             jobs.append(("book_url", url))

@@ -70,11 +70,12 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
+- **gleaner 0.10.0** (30 Dec 2026): #glean-index (see the glean notes under Next).
 - **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
   `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
   `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
 - Discord channels (Blue Sky Harvest): `#gleanings`, `#sleepy-screens`, `#readings`,
-  `#sstacks`, `#listenings`. Env has `SCREENSAVER_CHANNEL=sleepy-screens`,
+  `#sstacks`, `#listenings`, `#glean-index`. Env has `SCREENSAVER_CHANNEL=sleepy-screens`,
   `LISTEN_CHANNEL=listenings`; readings and sstacks are the code defaults.
 - **cyby** (Kindle Paperwhite 2, KOReader v2026.07.1): gleanings plugin syncs
   `documents/gleanings`, `documents/readings`, `documents/sstacks` and `/mnt/us/screensavers`.
@@ -399,8 +400,17 @@ missing). Fixed by unzipping `koreader-kindlepw2-v2026.07.1.zip` (GitHub release
 `~/cyby-backup/2026-12-30` on the Mac; `2-cyby-title.lua` patch restored. If KOReader won't start again:
 read `koreader/crash.log` first.
 **cyby half DONE (30 Dec 2026):** JC confirmed words and passages glean and stay underlined on cyby.
-**gleaner half not built yet**: watch glean-index/, post to #glean-index (passage + source; link back
-via the gleanings EPUB's DC:source), 🍃/🌱, append `~/glean-index.txt`, `!last N`, reply `wiki`/`link`.
+**gleaner half built (30 Dec 2026, gleaner 0.10.0; JC made #glean-index):** `glean_loop` checks Dropbox
+`glean-index/` every 60 s, posts each glean (word bold / passage quoted, `-# from *Title*, Author · Chapter`,
+`-# <link>`; link read from the gleaned EPUB's DC:source by matching `file`/`folder`; books from
+#readings usually have none), appends `~/glean-index.txt` (`date · text · Title — Author · Chapter ·
+link`), then deletes the JSON. State `~/.gleaner/glean-index.json` (glean id → post; post → text,
+replies, kept) so nothing posts twice. 🍃 deletes the post + gleaner's wiki/link replies (JC's own
+`wiki` messages too if the bot may; else left); 🌱 sets kept. Reply `wiki` / `link` → `tools/wikilookup.py`
+(0.1.0; reuses connections.py's Wiki; exact title first, else nearest suggestion labelled "Closest page")
+run with system python3 because gleaner's venv has no libzim. `!last [N≤50]`, `!check`, `!help`.
+Reactions made while gleaner is offline are missed (no catch-up for them). Tests:
+`gleaner/tests/test_glean_index.py` (30 checks). **Not yet deployed / tested live.**
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a

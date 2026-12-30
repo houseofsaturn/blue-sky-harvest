@@ -41,6 +41,20 @@ Try a publication without Discord: `.venv/bin/python gleaner.py --sstack https:/
 Post a music link (Bandcamp, YouTube and so on) and it is added to the ctx.fm queue.
 Include the word `collection` to add it to the collection instead.
 
+### #glean-index ← cyby's glean button
+The other direction: tap **glean** on cyby (dictionary window for a word, highlight menu for a
+passage). cyby uploads one small JSON file to Dropbox `glean-index/`; gleaner checks every minute,
+posts it here (the word in bold or the passage quoted, where it came from, and a link back to the
+article read from the gleaned EPUB), adds a line to `~/glean-index.txt` on fatline (the full record,
+never posted, never in this repo) and removes the file.
+- React **🍃** to clear a glean (and gleaner's replies to it); the record keeps it. **🌱** = keep.
+- Reply **`wiki`** to a glean: the opening of its Wikipedia article; **`link`**: just the link. Both
+  come from fatline's own .zim via `tools/wikilookup.py`, run with the system python3
+  (`WIKI_PYTHON`, default `/usr/bin/python3`, needs python3-libzim + python3-lxml).
+- **`!last`** / **`!last 20`** lists recent gleans from the record; **`!check`** looks for new ones now.
+- Settings: `GLEAN_CHANNEL` (default `glean-index`), `GLEAN_RECORD` (default `~/glean-index.txt`).
+- Tests: `python3 gleaner/tests/test_glean_index.py` (pretend Dropbox + Discord).
+
 ### Reactions and commands
 ⏳ working · ✅ done · ⚠️ partly done · ❌ failed. Anything posted while gleaner was
 offline (the Mac asleep, say) is picked up when it comes back, up to 7 days.
