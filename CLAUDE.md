@@ -462,6 +462,12 @@ shelf (only successful deliveries, live and backfill).
 **Backfill DONE (31 Dec 2026):** JC ran `backfill.py --leave-out "MASTER LICENSE" --go` on fatline;
 `~/shelf/autumn-2026/` (closed, the first finished batch) and `~/shelf/winter-2026-27/` are on the shelf.
 backfill.py has done its job (refuses a second run). Next: season EPUBs onto cyby.
+**Season EPUB redesign, in progress (31 Dec 2026, cyby chat; mock-ups only, shelf.py not changed yet):** JC found the
+first EPUB too flat and picked the **catalogue** mock-up: EB Garamond embedded (SIL OFL), title page (AUTUMN 2026 +
+"23 September - 21 December 2026"), LIST numbered in arrival order (image runs say "images", linked), IMAGES at the
+back in a two-across grid captioned with list numbers, then an INDEX of authors with their numbers (JC still
+deciding on the index). Fix in the shelf when building: author "Andrew Norman Wilson no", "T.J. Clark · " inside a
+title, Isoda record without an artist split.
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a
