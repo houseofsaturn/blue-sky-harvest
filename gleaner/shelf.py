@@ -283,8 +283,9 @@ def unique(path: Path) -> Path:
     raise OSError(f"too many files called {path.name}")
 
 
-def epub_meta(data: bytes) -> tuple[str, str]:
-    """(title, author) from an EPUB's own details, or ("", "")"""
+def epub_meta(data: bytes, publisher_fallback: bool = False) -> tuple[str, str]:
+    """(title, author) from an EPUB's own details, or ("", ""). With publisher_fallback, an article
+    with no author gets its site's name instead (gleaner stores it as the publisher), as live gleaner does."""
     import zipfile
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -297,4 +298,7 @@ def epub_meta(data: bytes) -> tuple[str, str]:
     def first(tag):
         m = re.search(rf"<dc:{tag}[^>]*>\s*(.*?)\s*</dc:{tag}>", opf, re.S)
         return html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else ""
-    return first("title"), first("creator")
+    author = first("creator")
+    if not author and publisher_fallback:
+        author = first("publisher")
+    return first("title"), author
