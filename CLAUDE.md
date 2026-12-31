@@ -430,8 +430,8 @@ themselves sit in the season folder behind the list, each carrying its own sourc
 season, fine. **First:** backfill **autumn 2026** (as a finished, closed example) and **winter 2026–27**
 so far, from Dropbox (dated by delivery), Discord history (#listenings, dates) and `~/glean-index.txt`.
 **Reality log parked** (lives in the New Models Google Sheet, fatline can't read it). Bespoke batches later.
-Sharing caution: batches given away should carry JC's own material + titles, not full copies of
-others' articles/books.
+Batches are **for JC's own use only** (JC, 31 Dec 2026): not for offering, swapping or sharing; drop the
+Small Batch stall / vendor-call idea.
 **Stage 1 built (30 Dec 2026, gleaner 0.11.0, `gleaner/shelf.py`):** every delivery (run_jobs: articles,
 PDFs, notes, books, sleep screens, music via `listen_to_full` + `release_names`; sstacks in
 check_sstacks; gleans in post_gleans, filed by cyby's `gleaned_at`) calls `self.shelve(...)`, which never
