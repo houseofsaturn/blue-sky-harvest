@@ -441,8 +441,8 @@ Seasons from Meeus ch. 27 (checked: autumn 2026 23 Sep 00:06Z, winter 21 Dec 20:
 (gleans `<i>`, books hand-made small caps `.sc` uppercase at 0.82em, music `♪`, images greyscale JPEG
 600 px), `items.jsonl` (n, when, kind, text, author, source, file, image_no), `articles/ books/ images/`
 (same name twice gets "(2)", never overwritten). Both remade on every add. Tests: `test_shelf.py`
-(seasons, exact txt, EPUB parts) + glean tests. **Not deployed yet.** Next: stage 2 backfill (autumn
-2026 + winter so far) and a way to get the season's EPUB onto cyby (plugin doesn't sync the shelf yet).
+(seasons, exact txt, EPUB parts) + glean tests. Next: a way to get the season's EPUB onto cyby (plugin
+doesn't sync the shelf yet).
 Heading uses a plain hyphen (`winter 2026-27`), not an en dash.
 **Stage 2 built (31 Dec 2026): `gleaner/backfill.py` 0.1.2** (trial reads titles from inside the files and prints every line as the master list will show it; names with no spaces get dashes/underscores turned into spaces), run once on fatline with the venv python
 (`.venv/bin/python backfill.py` = trial, `--go` = write). Sources: Dropbox listing with `server_modified`
@@ -459,6 +459,9 @@ books/articles ("Borges, Jorge Luis" -> "Jorge Luis Borges"; "A; B" -> "A, B") a
 applied at add time live and in the backfill trial. `--leave-out TEXT` (repeatable): JC leaves out his
 RVNG licence agreement (a contract that went through #readings). Failed / paywalled items never reach the
 shelf (only successful deliveries, live and backfill).
+**Backfill DONE (31 Dec 2026):** JC ran `backfill.py --leave-out "MASTER LICENSE" --go` on fatline;
+`~/shelf/autumn-2026/` (closed, the first finished batch) and `~/shelf/winter-2026-27/` are on the shelf.
+backfill.py has done its job (refuses a second run). Next: season EPUBs onto cyby.
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a
