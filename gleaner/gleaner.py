@@ -52,7 +52,7 @@ import trafilatura
 from ebooklib import epub
 from PIL import Image
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 CONFIG_DIR = Path(os.environ.get("GLEANER_CONFIG_DIR", Path.home() / ".gleaner"))
 USER_AGENT = (

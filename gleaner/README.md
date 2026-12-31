@@ -60,8 +60,10 @@ Everything gleaner delivers (articles, sstacks, books, sleep screens, music it p
 gleans from cyby) is also copied to `~/shelf/<season>/` on fatline, by the date it arrived. Seasons
 run solstice/equinox to solstice/equinox (`autumn-2026`, `winter-2026-27`, `spring-2027`…). Nothing
 there is ever edited or removed. Each season has one master list, remade as things arrive:
-`<season>.txt` (one line per thing, in arrival order, nothing else) and `<season>.epub` (the same list
-for cyby, with the images). The facts (when, where from) sit in `items.jsonl`; the things themselves
+`<season>.txt` (one line per thing, in arrival order, nothing else) and `<season>.epub` (a small
+catalogue for cyby: title page with the season's dates, the numbered list, the images in a grid, and an
+index of names). `.venv/bin/python shelf.py` remakes them all, e.g. after a design change. The typeface
+is EB Garamond (`gleaner/fonts/`, SIL Open Font License). The facts (when, where from) sit in `items.jsonl`; the things themselves
 in `articles/`, `books/`, `images/`. Code: `gleaner/shelf.py`; tests: `gleaner/tests/test_shelf.py`.
 `SHELF_DIR` changes the place (default `~/shelf`).
 

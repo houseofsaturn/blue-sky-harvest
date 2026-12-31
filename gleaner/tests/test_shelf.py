@@ -96,25 +96,35 @@ def main():
           items[0]["source"].startswith("https://nudapaper") and items[0]["when"].startswith("2026-12-30T21:00"))
 
     print("the season's book for cyby")
-    with zipfile.ZipFile(folder / "winter-2026-27.epub") as z:
-        names = z.namelist()
-        page = next(z.read(n).decode() for n in names if n.endswith("list.xhtml"))
-        imgs = [n for n in names if n.endswith(".jpg")]
+    def read(slug):
+        with zipfile.ZipFile(root / slug / f"{slug}.epub") as z:
+            return {n.split("/", 1)[-1]: z.read(n) for n in z.namelist()}
+    bk = read("winter-2026-27")
+    title, page, pics, index = (bk[f"{n}.xhtml"].decode() for n in ("title", "list", "images", "index"))
+    check("title page: season and its dates", "WINTER 2026-27</h1>" in title
+          and "21 December 2026 - 20 March 2027" in title, title)
+    check("dates within one year say it once", shelf.Season("autumn", 2026).dates == "23 September - 21 December 2026")
     check("gleans in italics", "<i>slop</i>" in page and "<i>And so I began to conspire</i>" in page)
     check("books in small capitals", '<span class="sc">LABYRINTHS</span> - Jorge Luis Borges' in page, page[:600])
-    check("music with its note", "♪</span> Bäbi - Milford Graves" in page)
-    check("the image itself, greyscale, in the book", len(imgs) == 1 and "<img src=\"images/001.jpg\"" in page, imgs)
+    check("music with its note", "♪ Bäbi - Milford Graves" in page)
+    check("numbered in arrival order", '<span class="n">1</span>Cross-Post' in page and '<span class="n">9</span>Cross-Post' in page)
+    check("the list links to the picture", '<span class="n">5</span><i><a href="images.xhtml#n5">image</a></i>' in page
+          and 'id="n5"' in pics and 'src="images/001.jpg"' in pics)
+    check("index of names with their numbers, A-Z by surname",
+          re.findall(r'class="x">([^<]+)<', index) == ["Milford Graves 6", "Kevin Munger 4",
+                                                       "Jorge Luis Borges - and others 7", "Nuda Paper 1, 9"], index)
     from PIL import Image
-    with zipfile.ZipFile(folder / "winter-2026-27.epub") as z:
-        im = Image.open(io.BytesIO(z.read(imgs[0])))
-    check("image is greyscale and narrow enough for cyby", im.mode == "L" and im.width == 600, (im.mode, im.width))
-    check("heading in the book", "<h1>winter 2026-27</h1>" in page)
+    im = Image.open(io.BytesIO(bk["images/001.jpg"]))
+    check("the image is greyscale, one shape for the grid", im.mode == "L" and im.size == shelf.EPUB_TILE, (im.mode, im.size))
+    check("the typeface travels with the book", all(f"fonts/{f}" in bk for f in shelf.FONTS))
 
     print("another season")
     sh.add("article", "An autumn thing", "Someone", data=b"x", filename="autumn.epub",
            when=dt.datetime(2026, 11, 20, tzinfo=UTC))
     check("autumn goes in its own folder", (root / "autumn-2026" / "autumn-2026.txt").read_text().splitlines()
           == ["autumn 2026", "", "An autumn thing - Someone"])
+    bk = read("autumn-2026")
+    check("no images, no images page", "images.xhtml" not in bk and "index.xhtml" in bk)
     check("winter untouched by it", len(sh.items(shelf.season_for(t(30)))) == 9)
 
     print("tidying names")
@@ -127,9 +137,29 @@ def main():
     check("surname-first authors turned round, semicolons become commas, video clutter trimmed", tail == [
         "LABYRINTHS - Jorge Luis Borges",
         "How to Archive - Born Digital, Helen Vogelsong-Donahue",
-        "♪ Power Tools - 1987 Strange Meeting",
+        "♪ 1987 Strange Meeting - Power Tools",
         "♪ Ken-Ichiro Isoda: Natural Trip (1990)",
     ], tail)
+
+    print("small repairs when a list is made")
+    line = lambda kind, text, author="": shelf.txt_line({"kind": kind, "text": text, "author": author})
+    check("author repeated in the title", line("article", "T.J. Clark · Night Visitors: Miniaturised Universe", "T J Clark")
+          == "Night Visitors: Miniaturised Universe - T.J. Clark")
+    check("a dot that isn't the author stays", line("article", "Notes · Two", "Ann Lee") == "Notes · Two - Ann Lee")
+    check("stray 'no' after a name", line("article", "It’s Not", "Andrew Norman Wilson no") == "It’s Not - Andrew Norman Wilson")
+    check("a real name ending in -no stays", line("article", "X", "Brian Eno") == "X - Brian Eno")
+    check("artist first, with a name in brackets", line("music", "Ken-Ichiro Isoda (磯田健一郎): Natural Trip (1990)")
+          == "♪ Natural Trip (1990) - Ken-Ichiro Isoda (磯田健一郎)")
+    check("a plain colon is left alone", line("music", "Selected Works: Vol 1") == "♪ Selected Works: Vol 1")
+    run = [{"kind": k, "text": "x", "author": "", "image_no": i} for i, k in enumerate(["article", "image", "image", "image", "glean"])]
+    h = shelf.list_html(run, {2, 3, 4})
+    check("pictures in a row share a line", '>2-4</span><i><a href="images.xhtml#n2">images</a>' in h and '>5</span>' in h, h)
+    names = [n for n, _ in shelf.index_names([{"kind": "article", "text": "x", "author": a} for a in
+             ("Slavoj Žižek", "Émile Zola", "T.J. Clark", "Ann Lee, T J Clark", "Martin Luther King, Jr.")])]
+    check("index: accents, repeats and Jr.", names == ["T.J. Clark", "Martin Luther King, Jr.", "Ann Lee", "Slavoj Žižek", "Émile Zola"], names)
+    before = (folder / "items.jsonl").read_bytes()
+    sh.rebuild(shelf.season_for(t(30)))
+    check("remaking the lists never touches the record", (folder / "items.jsonl").read_bytes() == before)
 
     print("odd input")
     sh.add("glean", "  a passage\nacross   two lines ", when=t(31, 12))

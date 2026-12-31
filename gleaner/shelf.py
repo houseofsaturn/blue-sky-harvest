@@ -3,7 +3,8 @@ shelf: gleaner's quiet archive of everything it delivers, filed by season.
 
     ~/shelf/winter-2026-27/
         winter-2026-27.txt      the master list: one line per thing, in arrival order, nothing else
-        winter-2026-27.epub     the same list as a small book for cyby (italics, small capitals, the images)
+        winter-2026-27.epub     the season as a small catalogue for cyby: title page, numbered list,
+                                images in a grid, index of names
         items.jsonl             the facts behind the list (when, kind, source), one JSON object per line
         articles/ books/ images/
 
@@ -16,7 +17,9 @@ Line formats (always a plain hyphen, never an em dash):
     article / sstack          Title - Author
     book                      LABYRINTHS - Jorge Luis Borges small capitals in the EPUB
     music                     ♪ Album - Artist
-    image                     [image 3]                      the picture itself in the EPUB
+    image                     [image 3]                      "image", linked to the picture, in the EPUB
+
+    python shelf.py             remake every season's .txt and .epub from items.jsonl (adds and removes nothing)
 """
 from __future__ import annotations
 
@@ -28,12 +31,15 @@ import math
 import os
 import re
 import threading
+import unicodedata
 from pathlib import Path
 
 SHELF_DIR = Path(os.path.expanduser(os.environ.get("SHELF_DIR", "~/shelf")))
 KINDS = ("glean", "article", "book", "music", "image")
 FOLDERS = {"article": "articles", "book": "books", "image": "images"}
-EPUB_IMAGE_WIDTH = 600          # keeps a season's book small; cyby's screen is 758 wide
+EPUB_TILE = (480, 640)          # grid pictures, all cropped to one shape; cyby's screen is 758 wide
+FONT_DIR = Path(__file__).resolve().parent / "fonts"          # EB Garamond (SIL Open Font License)
+FONTS = ("EBGaramond-Regular.ttf", "EBGaramond-Italic.ttf")
 
 _lock = threading.Lock()
 
@@ -89,6 +95,13 @@ class Season:
     def heading(self) -> str:
         return self.slug.replace("-", " ", 1)           # "winter 2026-27"
 
+    @property
+    def dates(self) -> str:
+        """23 September - 21 December 2026"""
+        a, b = self.start, self.end
+        year = f" {a.year}" if a.year != b.year else ""
+        return f"{a.day} {a:%B}{year} - {b.day} {b:%B} {b.year}"
+
     def __repr__(self):
         return f"Season({self.slug}, {self.start:%Y-%m-%d %H:%M}Z to {self.end:%Y-%m-%d %H:%M}Z)"
 
@@ -143,8 +156,29 @@ def tidy_music(title: str) -> str:
     return t.strip(" -|") or (title or "").strip()
 
 
-def txt_line(item: dict) -> str:
+def _letters(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
+def shown(item: dict) -> tuple[str, str]:
+    """(title, name) as the lists show them. Small repairs happen here, when a list is made;
+    items.jsonl keeps what actually arrived."""
     kind, text, who = item["kind"], clean(item.get("text")), clean(item.get("author"))
+    if kind == "article" and who:
+        who = re.sub(r"(?<=\w) no$", "", who) if who[:1].isupper() else who    # "Andrew Norman Wilson no"
+        head, dot, rest = text.partition(" · ")                                # "T.J. Clark · Night Visitors"
+        if dot and rest and _letters(head) == _letters(who):
+            text, who = rest, head
+    if kind == "music" and not who:                                            # video titles put the artist first
+        m = (re.match(r"(?P<who>.+?) - (?P<what>.+)$", text)
+             or re.match(r"(?P<who>[^:]+\([^()]*[^\x00-\u024f][^()]*\)): (?P<what>.+)$", text))   # Name (名前): Title
+        if m:
+            text, who = m.group("what").strip(), m.group("who").strip()
+    return text, who
+
+
+def txt_line(item: dict) -> str:
+    kind, (text, who) = item["kind"], shown(item)
     if kind == "glean":
         return f"“{text}”"
     if kind == "image":
@@ -156,32 +190,92 @@ def txt_line(item: dict) -> str:
 
 
 def html_line(item: dict) -> str:
-    kind, text, who = item["kind"], clean(item.get("text")), clean(item.get("author"))
+    """one thing in the EPUB's list, without its number (images are handled in list_html)"""
+    kind, (text, who) = item["kind"], shown(item)
     e = html.escape
     if kind == "glean":
-        return f'<p class="glean"><i>{e(text)}</i></p>'
-    if kind == "image":
-        return (f'<div class="image"><img src="{e(item["epub_image"])}" alt="image {item.get("image_no", "")}"/></div>'
-                if item.get("epub_image") else f"<p>[image {item.get('image_no', '?')}]</p>")
+        return f"<i>{e(text)}</i>"
     if kind == "book":   # small capitals made by hand: crengine's own small-caps depend on the font
         body = f'<span class="sc">{e(text.upper())}</span>'
     else:
         body = e(text)
     if who:
         body += f" - {e(who)}"
-    if kind == "music":
-        body = f'<span class="note">♪</span> {body}'
-    return f'<p class="{kind}">{body}</p>'
+    return f"♪ {body}" if kind == "music" else body
+
+
+def list_html(items: list[dict], pictures: set[int]) -> str:
+    """The numbered list. Pictures that arrived one after another share a line: '5-10 images'."""
+    rows, i = [], 0
+    while i < len(items):
+        first = i + 1
+        if items[i]["kind"] == "image":
+            while i + 1 < len(items) and items[i + 1]["kind"] == "image":
+                i += 1
+            last = i + 1
+            number = f"{first}-{last}" if last > first else f"{first}"
+            body = "images" if last > first else "image"
+            target = next((n for n in range(first, last + 1) if n in pictures), None)
+            body = f'<a href="images.xhtml#n{target}">{body}</a>' if target else body
+            rows.append(f'<p class="i"><span class="n">{number}</span><i>{body}</i></p>')
+        else:
+            rows.append(f'<p class="i"><span class="n">{first}</span>{html_line(items[i])}</p>')
+        i += 1
+    return "\n".join(rows)
+
+
+def grid_html(pictures: list[tuple[int, str]]) -> str:
+    """Pictures two across, four to a page, each with its number from the list. A lone picture gets
+    a white one beside it, or KOReader widens its column and shows it bigger than the rest."""
+    out = []
+    for p in range(0, len(pictures), 4):
+        four, rows = pictures[p:p + 4], []
+        for r in range(0, len(four), 2):
+            cells = [f'<td id="n{n}"><img src="{html.escape(src)}" alt=""/><div class="c">{n}</div></td>'
+                     for n, src in four[r:r + 2]]
+            rows.append("<tr>" + "".join(cells + ['<td><img src="images/blank.jpg" alt=""/></td>'] * (2 - len(cells))) + "</tr>")
+        out.append('<table class="grid">' + "".join(rows) + "</table>")
+    return "\n".join(out)
+
+
+def _sort_name(name: str) -> tuple[str, str]:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+    words = re.sub(r"\([^()]*\)", "", plain).split() or [plain]
+    while len(words) > 1 and words[-1].lower().strip(".") in ("jr", "sr", "ii", "iii", "iv"):
+        words.pop()
+    return words[-1].lower(), plain.lower()
+
+
+def index_names(items: list[dict]) -> list[tuple[str, list[int]]]:
+    """every name in the season with the numbers of its things, A-Z by surname"""
+    found: dict[str, tuple[str, list[int]]] = {}
+    for n, item in enumerate(items, 1):
+        if item["kind"] in ("glean", "image"):
+            continue
+        for name in re.split(r",(?!\s*(?:Jr|Sr)\b)", shown(item)[1]):
+            if name.strip():
+                numbers = found.setdefault(_letters(name) or name, (name.strip(), []))[1]
+                if n not in numbers:
+                    numbers.append(n)
+    return sorted(found.values(), key=lambda v: _sort_name(v[0]))
 
 
 CSS = """
-body { margin: 0 1em; }
-h1 { font-size: 1.2em; font-weight: normal; letter-spacing: 0.05em; margin: 2em 0 1.5em; }
-p { margin: 0 0 0.9em; text-indent: 0; text-align: left; }
-.sc { font-size: 0.82em; letter-spacing: 0.06em; }
-.note { color: #666; }
-.image { margin: 1em 0 1.4em; text-align: center; }
-.image img { max-width: 100%; }
+@font-face { font-family: "EB Garamond"; src: url(fonts/EBGaramond-Regular.ttf); }
+@font-face { font-family: "EB Garamond"; font-style: italic; src: url(fonts/EBGaramond-Italic.ttf); }
+body { font-family: "EB Garamond", serif; line-height: 1.3; margin: 0; }
+.title { text-align: center; padding-top: 7em; }
+h1 { font-size: 1.5em; font-weight: normal; letter-spacing: 0.12em; text-align: center; margin: 0; }
+.dates { font-size: 0.85em; text-align: center; text-indent: 0; margin: 1.2em 0 0; }
+h2 { font-size: 0.85em; font-weight: normal; letter-spacing: 0.14em; text-align: center; margin: 1em 0 2em; page-break-after: avoid; }
+p.i { margin: 0 0 0.55em; padding-left: 2.6em; text-indent: -2.6em; text-align: left; hyphens: none; }
+.n { display: inline-block; width: 3.25em; font-size: 0.8em; text-indent: 0; }
+.sc { font-size: 0.8em; letter-spacing: 0.06em; }
+table.grid { width: 100%; table-layout: fixed; border-collapse: collapse; page-break-inside: avoid; }
+table.grid td { width: 50%; padding: 0 0 0.8em; vertical-align: top; text-align: center; }
+table.grid img { width: 80%; }
+.c { font-size: 0.8em; text-align: center; text-indent: 0; }
+p.x { margin: 0 0 0.3em; padding-left: 1.5em; text-indent: -1.5em; text-align: left; font-size: 0.92em; hyphens: none; }
 """
 
 
@@ -259,9 +353,23 @@ class Shelf:
         tmp.replace(folder / f"{season.slug}.epub")
 
 
+def tile(path: Path) -> bytes:
+    """A picture for the grid: greyscale, white borders trimmed, cropped to one shape from its middle."""
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+        im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im).convert("L")
+    box = im.point(lambda v: 255 if v < 243 else 0).getbbox()      # sleep screens are padded with white
+    if box and (box[2] - box[0]) > 20 and (box[3] - box[1]) > 20:
+        im = im.crop(box)
+    buf = io.BytesIO()
+    ImageOps.fit(im, EPUB_TILE).save(buf, "JPEG", quality=80)
+    return buf.getvalue()
+
+
 def build_season_epub(season: Season, items: list[dict], folder: Path) -> bytes:
+    """The season as a small catalogue: title page, numbered list, images, index of names."""
     from ebooklib import epub
-    from PIL import Image
 
     book = epub.EpubBook()
     book.set_identifier(f"blue-sky-harvest-{season.slug}")
@@ -270,31 +378,50 @@ def build_season_epub(season: Season, items: list[dict], folder: Path) -> bytes:
     book.add_metadata("DC", "subject", "blue sky harvest")
     style = epub.EpubItem(uid="style", file_name="style.css", media_type="text/css", content=CSS.encode())
     book.add_item(style)
-    parts = [f"<h1>{html.escape(season.heading)}</h1>"]
-    for item in items:
+    for name in FONTS:
+        if (FONT_DIR / name).exists():               # without them cyby simply uses its own font
+            book.add_item(epub.EpubItem(uid=name.split(".")[0], file_name=f"fonts/{name}",
+                                        media_type="font/ttf", content=(FONT_DIR / name).read_bytes()))
+
+    pictures = []                                    # (number in the list, file in the book)
+    for n, item in enumerate(items, 1):
         if item["kind"] == "image" and item.get("file"):
             try:
-                img = Image.open(folder / item["file"])
-                img = img.convert("L")
-                if img.width > EPUB_IMAGE_WIDTH:
-                    img = img.resize((EPUB_IMAGE_WIDTH, round(img.height * EPUB_IMAGE_WIDTH / img.width)))
-                buf = io.BytesIO()
-                img.save(buf, "JPEG", quality=80)
-                name = f"images/{item['image_no']:03d}.jpg"
-                book.add_item(epub.EpubItem(uid=f"img{item['image_no']}", file_name=name,
-                                            media_type="image/jpeg", content=buf.getvalue()))
-                item = {**item, "epub_image": name}
+                data = tile(folder / item["file"])
             except Exception:
-                pass                                         # the list still says [image N]
-        parts.append(html_line(item))
-    page = epub.EpubHtml(title=season.heading, file_name="list.xhtml", lang="en")
-    page.content = "\n".join(parts)
-    page.add_item(style)
-    book.add_item(page)
-    book.toc = [epub.Link("list.xhtml", season.heading, "list")]
+                continue                             # the list still says "image"
+            name = f"images/{item['image_no']:03d}.jpg"
+            book.add_item(epub.EpubItem(uid=f"img{item['image_no']}", file_name=name,
+                                        media_type="image/jpeg", content=data))
+            pictures.append((n, name))
+
+    if len(pictures) % 2:
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("L", EPUB_TILE, 255).save(buf, "JPEG")
+        book.add_item(epub.EpubItem(uid="blank", file_name="images/blank.jpg", media_type="image/jpeg",
+                                    content=buf.getvalue()))
+
+    e = html.escape
+    pages = [("title", season.heading, f'<div class="title"><h1>{e(season.heading.upper())}</h1>'
+                                       f'<p class="dates">{e(season.dates)}</p></div>'),
+             ("list", "list", "<h2>LIST</h2>\n" + list_html(items, {n for n, _ in pictures}))]
+    if pictures:
+        pages.append(("images", "images", "<h2>IMAGES</h2>\n" + grid_html(pictures)))
+    names = index_names(items)
+    if names:
+        pages.append(("index", "index", "<h2>INDEX</h2>\n" + "\n".join(
+            f'<p class="x">{e(name)} {", ".join(map(str, numbers))}</p>' for name, numbers in names)))
+    for slug, title, content in pages:
+        page = epub.EpubHtml(title=title, file_name=f"{slug}.xhtml", lang="en")
+        page.content = content
+        page.add_item(style)
+        book.add_item(page)
+        book.spine.append(page)
+    book.spine = [p for p in book.spine if p != "nav"]
+    book.toc = [epub.Link(f"{slug}.xhtml", title, slug) for slug, title, _ in pages[1:]]
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = [page]
     buf = io.BytesIO()
     epub.write_epub(buf, book, {"epub3_pages": False})
     return buf.getvalue()
@@ -334,3 +461,18 @@ def epub_meta(data: bytes, publisher_fallback: bool = False) -> tuple[str, str]:
     if not author and publisher_fallback:
         author = first("publisher")
     return first("title"), author
+
+
+def main() -> None:
+    """Remake every season's lists, e.g. after their design changes."""
+    shelf = Shelf()
+    for path in sorted(shelf.root.glob("*/items.jsonl")):
+        first = next((i for i in map(json.loads, filter(str.strip, path.read_text(encoding="utf-8").splitlines()))), None)
+        if first:
+            season = season_for(dt.datetime.fromisoformat(first["when"]))
+            shelf.rebuild(season)
+            print(f"remade {season.slug}: {len(shelf.items(season))} things")
+
+
+if __name__ == "__main__":
+    main()

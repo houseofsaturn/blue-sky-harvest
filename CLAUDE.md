@@ -70,7 +70,8 @@ and game content stays out.
   `MODE=api` (Dropbox API, existing dropbox.env worked). `bash service.sh status | log | restart`.
   The personal MacBook's copy is uninstalled; its `~/gleaner` and `~/.gleaner` can be deleted
   after a few calm days (keep a private backup of `~/.gleaner` if wanted).
-- **gleaner 0.11.0** (30 Dec 2026): #glean-index and the shelf (see the glean and batches notes under Next).
+- **gleaner 0.12.0** (31 Dec 2026, in the repo): the season catalogue. 0.11.0 (30 Dec): #glean-index and the shelf
+  (see the glean and batches notes under Next).
 - **gleaner 0.9.2** (3 Dec 2026, in the repo; deploy with the usual `git pull && bash service.sh restart`):
   `tidy_link()` turns Substack app share links (`open.substack.com/pub/NAME/p/SLUG`) into
   `NAME.substack.com/p/SLUG` and strips tracking (`?r=`, `utm_*`, fbclid…) before #gleanings fetches.
@@ -462,12 +463,19 @@ shelf (only successful deliveries, live and backfill).
 **Backfill DONE (31 Dec 2026):** JC ran `backfill.py --leave-out "MASTER LICENSE" --go` on fatline;
 `~/shelf/autumn-2026/` (closed, the first finished batch) and `~/shelf/winter-2026-27/` are on the shelf.
 backfill.py has done its job (refuses a second run). Next: season EPUBs onto cyby.
-**Season EPUB redesign, in progress (31 Dec 2026, cyby chat; mock-ups only, shelf.py not changed yet):** JC found the
-first EPUB too flat and picked the **catalogue** mock-up: EB Garamond embedded (SIL OFL), title page (AUTUMN 2026 +
-"23 September - 21 December 2026"), LIST numbered in arrival order (image runs say "images", linked), IMAGES at the
-back in a two-across grid captioned with list numbers, then an INDEX of authors with their numbers (JC still
-deciding on the index). Fix in the shelf when building: author "Andrew Norman Wilson no", "T.J. Clark · " inside a
-title, Isoda record without an artist split.
+**Season EPUB = the catalogue (31 Dec 2026, gleaner 0.12.0, built in `shelf.py`; JC still to deploy and rebuild):**
+JC found the first EPUB too flat and picked this from mock-ups. Title page (AUTUMN 2026 + "23 September - 21 December
+2026"); LIST numbered in arrival order (pictures in a row share a line, "5-10 *images*", linked to the picture); IMAGES
+at the back, two across, captioned with list numbers, **cropped** to 3:4 (JC's choice; white padding trimmed first);
+INDEX of names A-Z by surname with their numbers (JC: keep; gleans not in it). EB Garamond embedded (`gleaner/fonts/`,
+latin + latin-ext merged, OFL). Small repairs (`shown()`: stray "no" after a name, author repeated in a title, artist
+split from video titles, so music reads Album - Artist) happen when lists are made; **items.jsonl is never changed**.
+`.venv/bin/python shelf.py` remakes every season's lists. Known: a publication or band is indexed by its last word
+("Media Lens" under L). **Checked in real KOReader:** the `koreader-linux-x86_64-v2026.07.1.tar.xz` release runs in the
+claude.ai workspace under Xvfb with EMULATE_READER_W=758 / _H=1024 / _DPI=212 and `import` for screenshots: use it to
+test EPUBs and maybe the plugin instead of trusting a browser render.
+Next: sync season EPUBs to cyby (idea: gleaner copies them to a Dropbox `batches/` folder, plugin syncs it to
+`documents/batches`).
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
 on ice, 14 Nov 2026); iPod (Rockbox, SD mod, offline music shelf, listening notes); cyby highlights to a
