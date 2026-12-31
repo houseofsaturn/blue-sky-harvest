@@ -474,7 +474,11 @@ split from video titles, so music reads Album - Artist) happen when lists are ma
 ("Media Lens" under L). **Checked in real KOReader:** the `koreader-linux-x86_64-v2026.07.1.tar.xz` release runs in the
 claude.ai workspace under Xvfb with EMULATE_READER_W=758 / _H=1024 / _DPI=212 and `import` for screenshots: use it to
 test EPUBs and maybe the plugin instead of trusting a browser render.
-Next: sync season EPUBs to cyby (idea: gleaner copies them to a Dropbox `batches/` folder, plugin syncs it to
+**Paused (JC, 31 Dec 2026):** he's living with the catalogue for a couple of days ("looks good so far"); don't change
+the design meanwhile. **Then:** (1) JC wants the **NM Reality Log as a third section** of the catalogue, after LIST and
+IMAGES (un-parks it, for later). Open: how its rows reach fatline (it's a shared New Models Google Sheet fatline can't
+read; a CSV export dropped in Dropbox is the simple way), and whether to include everyone's lines or only JC's.
+(2) sync season EPUBs to cyby (idea: gleaner copies them to a Dropbox `batches/` folder, plugin syncs it to
 `documents/batches`).
 
 Parked: saving Wikipedia pictures from cyby (KOReader plugin → #sleepy-screens or a folder;
