@@ -27,9 +27,9 @@ from pathlib import Path
 
 import gleaner
 from gleaner import (BOOKS_FOLDER, GLEAN_RECORD, SCREENS_FOLDER, SSTACKS_FOLDER, Delivery, Settings, book_title)
-from shelf import Shelf, epub_meta, season_for
+from shelf import Shelf, epub_meta, season_for, txt_line
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2} ")
 MUSIC = re.compile(r"🎵 \*\*(?P<album>.+?)\*\*(?: by (?P<artist>.+?))?(?: \([^()]*\))?(?:, already in your library| →)")
@@ -67,7 +67,26 @@ def listing(delivery: Delivery, sub: str) -> list[tuple[str, dt.datetime]]:
 
 
 def plain_title(name: str) -> str:
-    return DATE_PREFIX.sub("", Path(name).stem).strip() or Path(name).stem
+    stem = DATE_PREFIX.sub("", Path(name).stem).strip() or Path(name).stem
+    if " " not in stem:                      # Borges-Kafka-and-His-Precursors -> Borges Kafka and His Precursors
+        stem = re.sub(r"[_-]+", " ", stem).strip() or stem
+    return stem
+
+
+def resolve(delivery: Delivery, i: dict) -> bytes | None:
+    """Read the file and take its own title and author (EPUBs); returns the bytes."""
+    try:
+        data = delivery.read(i["name"], i["sub"])
+    except Exception as e:
+        print(f"  couldn't read {i['name']}: {e} (listed without its file)")
+        return None
+    if i["name"].lower().endswith(".epub"):
+        t, a = epub_meta(data, publisher_fallback=i["kind"] == "article")
+        if t:
+            i["text"] = " ".join(t.split())
+        if a:
+            i["author"] = " ".join(a.split())
+    return data
 
 
 def from_dropbox(delivery: Delivery, log) -> list[dict]:
@@ -88,7 +107,8 @@ def from_dropbox(delivery: Delivery, log) -> list[dict]:
             if not low.endswith((".epub", ".pdf", ".mobi", ".azw3", ".djvu", ".cbz", ".txt")):
                 continue
             found.append({"kind": kind, "when": when, "sub": sub, "name": name,
-                          "text": book_title(name) if kind == "book" else plain_title(name), "author": ""})
+                          "text": plain_title(book_title(name)) if kind == "book" else plain_title(name),
+                          "author": ""})
     return found
 
 
@@ -174,6 +194,11 @@ def main():
     items = [i for i in items if i["when"] < cutoff]
     items.sort(key=lambda i: i["when"])
 
+    print("Reading titles from inside the files…")
+    for i in items:
+        if "name" in i and i["kind"] != "image":
+            resolve(delivery, i)
+
     by_season = defaultdict(list)
     for i in items:
         by_season[season_for(i["when"]).slug].append(i)
@@ -184,10 +209,8 @@ def main():
         c = Counter(i["kind"] for i in its)
         print(f"\n{slug}: {len(its)} things ({', '.join(f'{n} {k}' for k, n in c.most_common())})")
         if not args.go:
-            for i in its[:8]:
-                print(f"   {i['when'].astimezone():%d %b}  {i['kind']:7}  {i['text'][:70]}")
-            if len(its) > 8:
-                print(f"   … and {len(its) - 8} more")
+            for i in its:                     # every line, exactly as the master list will show it
+                print(f"   {i['when'].astimezone():%d %b}  {txt_line({**i, 'image_no': '·'})}")
 
     if not args.go:
         print("\nThat was a trial. Run again with --go to put these on the shelf.")
@@ -196,16 +219,8 @@ def main():
     print("\nWriting…")
     touched = {}
     for n, i in enumerate(items, 1):
-        data, author, text = None, i.get("author", ""), i["text"]
-        if "name" in i:
-            try:
-                data = delivery.read(i["name"], i["sub"])
-            except Exception as e:
-                print(f"  couldn't read {i['name']}: {e} (listed without its file)")
-            if data and i["name"].lower().endswith(".epub"):
-                t, a = epub_meta(data, publisher_fallback=i["kind"] == "article")
-                text, author = (t or text), (a or author)
-        item = shelf.add(i["kind"], text, author, data=data, filename=i.get("name", ""),
+        data = resolve(delivery, i) if "name" in i else None
+        item = shelf.add(i["kind"], i["text"], i.get("author", ""), data=data, filename=i.get("name", ""),
                          source="backfill", when=i["when"], rebuild=False)
         touched[season_for(i["when"]).slug] = season_for(i["when"])
         if n % 25 == 0:

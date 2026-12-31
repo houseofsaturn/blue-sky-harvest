@@ -444,7 +444,7 @@ Seasons from Meeus ch. 27 (checked: autumn 2026 23 Sep 00:06Z, winter 21 Dec 20:
 (seasons, exact txt, EPUB parts) + glean tests. **Not deployed yet.** Next: stage 2 backfill (autumn
 2026 + winter so far) and a way to get the season's EPUB onto cyby (plugin doesn't sync the shelf yet).
 Heading uses a plain hyphen (`winter 2026-27`), not an en dash.
-**Stage 2 built (31 Dec 2026): `gleaner/backfill.py` 0.1.0**, run once on fatline with the venv python
+**Stage 2 built (31 Dec 2026): `gleaner/backfill.py` 0.1.1** (trial reads titles from inside the files and prints every line as the master list will show it; names with no spaces get dashes/underscores turned into spaces), run once on fatline with the venv python
 (`.venv/bin/python backfill.py` = trial, `--go` = write). Sources: Dropbox listing with `server_modified`
 (app folder root = articles/PDFs/notes, sstacks/, readings/ → books, screensavers/ → images dated by the
 Discord snowflake in the file name), `~/glean-index.txt` (gleans), Discord #listenings history over REST
