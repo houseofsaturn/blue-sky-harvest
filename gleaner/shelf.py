@@ -115,6 +115,34 @@ def clean(text: str) -> str:
     return text.replace(" — ", " - ").replace(" – ", " - ").replace("—", "-")
 
 
+_SURNAME_FIRST = re.compile(r"^\s*([^,\d]{2,40}),\s*([^,\d]{2,40})\s*$")
+_VIDEO_CLUTTER = re.compile(
+    r"\s*[\[(](?:full\s+(?:album|lp|ep)|official\s+(?:music\s+)?(?:video|audio|visuali[sz]er)|"
+    r"(?:hd|hq|4k)(?:\s+audio)?|audio|lyrics?(?:\s+video)?|visuali[sz]er|remaster(?:ed)?(?:\s+\d{4})?|"
+    r"vinyl\s+rip|full\s+album\s+stream)[\])]", re.I)
+
+
+def tidy_author(author: str) -> str:
+    """'Borges, Jorge Luis' -> 'Jorge Luis Borges'; 'A; B; C' -> 'A, B, C' (books and articles)"""
+    parts = [p.strip() for p in re.split(r"\s*;\s*|\s+&\s+(?=[^,]+,)", author or "") if p.strip()]
+    out = []
+    for p in parts:
+        m = _SURNAME_FIRST.match(p)
+        if m and len(m.group(1).split()) <= 3 and len(m.group(2).split()) <= 3:
+            p = f"{m.group(2).strip()} {m.group(1).strip()}"
+        out.append(p)
+    return ", ".join(out)
+
+
+def tidy_music(title: str) -> str:
+    """trim video clutter from names that came from YouTube: [Full Album], (Official Video)…"""
+    t = _VIDEO_CLUTTER.sub("", title or "")
+    t = re.sub(r"\s+(?:full\s+album|official\s+video)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s*\([^()]*\w\s-\s\w[^()]*\)", "", t)          # uploaders' "(Jazz Rock - United States)"
+    t = re.sub(r"\s+[A-D][1-9]\d?\s+\S.*$", "", t)                # a vinyl side/track code and what follows
+    return t.strip(" -|") or (title or "").strip()
+
+
 def txt_line(item: dict) -> str:
     kind, text, who = item["kind"], clean(item.get("text")), clean(item.get("author"))
     if kind == "glean":
@@ -190,6 +218,10 @@ class Shelf:
             folder = self.folder(season)
             folder.mkdir(parents=True, exist_ok=True)
             existing = self.items(season)
+            if kind == "music":
+                text = tidy_music(text)
+            elif kind in ("book", "article"):
+                author = tidy_author(author)
             item = {"n": len(existing) + 1, "when": when.isoformat(timespec="seconds"), "kind": kind,
                     "text": clean(text), "author": clean(author)}
             if source:

@@ -117,10 +117,24 @@ def main():
           == ["autumn 2026", "", "An autumn thing - Someone"])
     check("winter untouched by it", len(sh.items(shelf.season_for(t(30)))) == 9)
 
+    print("tidying names")
+    sh.add("book", "Labyrinths", "Borges, Jorge Luis", when=t(31, 13))
+    sh.add("article", "How to Archive", "Born Digital; Helen Vogelsong-Donahue", when=t(31, 13, ) + dt.timedelta(minutes=1))
+    sh.add("music", "Power Tools - 1987 Strange Meeting (Jazz RockFusion - United States) A1 Strange Meeting",
+           when=t(31, 13) + dt.timedelta(minutes=2))
+    sh.add("music", "Ken-Ichiro Isoda: Natural Trip (1990) [Full Album]", when=t(31, 13) + dt.timedelta(minutes=3))
+    tail = (folder / "winter-2026-27.txt").read_text().splitlines()[-4:]
+    check("surname-first authors turned round, semicolons become commas, video clutter trimmed", tail == [
+        "LABYRINTHS - Jorge Luis Borges",
+        "How to Archive - Born Digital, Helen Vogelsong-Donahue",
+        "♪ Power Tools - 1987 Strange Meeting",
+        "♪ Ken-Ichiro Isoda: Natural Trip (1990)",
+    ], tail)
+
     print("odd input")
     sh.add("glean", "  a passage\nacross   two lines ", when=t(31, 12))
-    last = (folder / "winter-2026-27.txt").read_text().splitlines()[-1]
-    check("passages become one line", last == "“a passage across two lines”", last)
+    lines = (folder / "winter-2026-27.txt").read_text().splitlines()
+    check("passages become one line", "“a passage across two lines”" in lines, lines[-6:])
     try:
         sh.add("poem", "x")
         check("unknown kinds refused", False)

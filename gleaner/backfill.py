@@ -27,9 +27,9 @@ from pathlib import Path
 
 import gleaner
 from gleaner import (BOOKS_FOLDER, GLEAN_RECORD, SCREENS_FOLDER, SSTACKS_FOLDER, Delivery, Settings, book_title)
-from shelf import Shelf, epub_meta, season_for, txt_line
+from shelf import Shelf, epub_meta, season_for, tidy_author, tidy_music, txt_line
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2} ")
 MUSIC = re.compile(r"🎵 \*\*(?P<album>.+?)\*\*(?: by (?P<artist>.+?))?(?: \([^()]*\))?(?:, already in your library| →)")
@@ -158,6 +158,8 @@ def main():
     ap = argparse.ArgumentParser(description="Put what gleaner delivered before the shelf onto the shelf.")
     ap.add_argument("--go", action="store_true", help="actually write to the shelf (without it: a trial)")
     ap.add_argument("--no-discord", action="store_true", help="skip #listenings")
+    ap.add_argument("--leave-out", action="append", default=[], metavar="TEXT",
+                    help="leave out anything whose file name or title contains TEXT (can repeat)")
     args = ap.parse_args()
     log = print
     settings = Settings.load()
@@ -198,6 +200,21 @@ def main():
     for i in items:
         if "name" in i and i["kind"] != "image":
             resolve(delivery, i)
+
+    if args.leave_out:
+        keep = []
+        for i in items:
+            hay = f"{i.get('name', '')} {i['text']}".lower()
+            if any(x.lower() in hay for x in args.leave_out):
+                print(f"  leaving out: {i['text'][:70]}")
+            else:
+                keep.append(i)
+        items = keep
+    for i in items:                           # tidy exactly as the shelf will, so the trial shows the truth
+        if i["kind"] == "music":
+            i["text"] = tidy_music(i["text"])
+        elif i["kind"] in ("book", "article"):
+            i["author"] = tidy_author(i.get("author", ""))
 
     by_season = defaultdict(list)
     for i in items:
